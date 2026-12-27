@@ -270,6 +270,15 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                     val pct = if (value.isEmpty()) 0 else success * 100 / value.size
                     Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                 }
+                val sections = records.groupBy { it.section }.toSortedMap()
+                if (sections.isNotEmpty()) {
+                    Text("حسب الشعبة / القسم", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    sections.forEach { (key, value) ->
+                        val success = value.count { it.average >= 10.0 }
+                        val pct = success * 100 / value.size
+                        Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
