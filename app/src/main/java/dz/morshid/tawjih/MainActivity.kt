@@ -1,6 +1,9 @@
 package dz.morshid.tawjih
 
 import android.os.Bundle
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -13,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,7 +49,9 @@ data class StudentRecord(val name: String, val level: String, val section: Strin
 @Composable
 fun MorshidApp() {
     var selected by remember { mutableStateOf("الرئيسية") }
-    val records = remember { mutableStateListOf<StudentRecord>() }
+    val context = LocalContext.current
+    val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }
+    LaunchedEffect(records.toList()) { saveRecords(context, records) }
     val modules = listOf(
         Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),
         Module("استيراد الملفات", "Excel وملفات حجز النقاط", Icons.Default.FileUpload, Color(0xFF3568B8)),
@@ -74,6 +80,7 @@ fun MorshidApp() {
                 when (selected) {
                     "حول التطبيق" -> AboutScreen()
                     "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" })
+                    selected != "الرئيسية" -> ModuleScreen(selected, records.size) { selected = "الرئيسية" }
                     else -> {
                         Card(
                             modifier = Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp)),
@@ -215,6 +222,22 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit) {
             }
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("إضافة النتيجة") }
         Spacer(Modifier.height(8.dp))
+        Text("تفصيل الإحصاءات", color = Navy, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        val levels = records.groupBy { it.level }.toSortedMap()
+        val byGender = records.groupingBy { it.gender }.eachCount()
+        val repeatCount = records.count { it.repeat }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("حسب الجنس: ذكور " + (byGender["ذكر"] ?: 0) + " • إناث " + (byGender["أنثى"] ?: 0), color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("المعيدون: " + repeatCount + " • غير المعيدين: " + (records.size - repeatCount), color = Navy, fontSize = 12.sp)
+                levels.forEach { (key, value) ->
+                    val success = value.count { it.average >= 10.0 }
+                    val pct = if (value.isEmpty()) 0 else success * 100 / value.size
+                    Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         Text("النتائج المدخلة", color = Navy, fontWeight = FontWeight.Bold)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
             items(records) { item ->
@@ -240,4 +263,71 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
             Text(label, color = Color.Gray, fontSize = 10.sp, textAlign = TextAlign.Center)
         }
     }
+}
+
+
+@Composable
+private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit) {
+    val details = when (title) {
+        "استيراد الملفات" -> "يمكن تجهيز ملفات النتائج للاستيراد. الاستيراد المباشر لملفات Excel وملفات حجز النقاط قيد الإنجاز."
+        "المتابعة والتوجيه" -> "مساحة مخصصة لبطاقات المتابعة الفردية، المقابلات، الملاحظات، وقرارات التوجيه."
+        "الإعلام المدرسي" -> "مساحة موارد الإعلام المدرسي والمهني: الشعب، المسارات الدراسية، والتخصصات."
+        "التقارير" -> "ستُجمع هنا التقارير الإحصائية وتقارير المتابعة القابلة للطباعة والتصدير."
+        "OCR و OMR" -> "سيتم إدراج قراءة النصوص من الصور (OCR) وقراءة علامات الاستمارات (OMR) بأدوات مفتوحة المصدر."
+        else -> "خدمات مستشار التوجيه والإرشاد المدرسي والمهني."
+    }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+        Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.Construction, null, tint = Teal, modifier = Modifier.size(38.dp))
+                Text(details, color = Navy, fontSize = 15.sp, lineHeight = 23.sp)
+                Text("عدد التلاميذ المسجلين حالياً: " + studentCount, color = Teal, fontWeight = FontWeight.Bold)
+                Text("هذه الوحدة لم تُفعّل جميع وظائفها بعد. لن تُعرض كخدمة مكتملة قبل تنفيذها واختبارها.", color = Color(0xFF8A5A20), fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+private fun loadRecords(context: Context): List<StudentRecord> {
+    return try {
+        val raw = context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE)
+            .getString("students", "[]") ?: "[]"
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                add(StudentRecord(
+                    name = item.optString("name"),
+                    level = item.optString("level"),
+                    section = item.optString("section"),
+                    gender = item.optString("gender", "ذكر"),
+                    repeat = item.optBoolean("repeat", false),
+                    average = item.optDouble("average", 0.0)
+                ))
+            }
+        }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun saveRecords(context: Context, records: List<StudentRecord>) {
+    try {
+        val array = JSONArray()
+        records.forEach { student ->
+            array.put(JSONObject().apply {
+                put("name", student.name)
+                put("level", student.level)
+                put("section", student.section)
+                put("gender", student.gender)
+                put("repeat", student.repeat)
+                put("average", student.average)
+            })
+        }
+        context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE)
+            .edit().putString("students", array.toString()).apply()
+    } catch (_: Exception) { }
 }
