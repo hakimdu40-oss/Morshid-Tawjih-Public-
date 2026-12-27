@@ -16,6 +16,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -54,9 +57,11 @@ fun MorshidApp() {
     MaterialTheme(colorScheme = lightColorScheme(primary = Navy, secondary = Teal, background = Canvas)) {
         Scaffold(containerColor = Canvas, topBar = {
             TopAppBar(title = { Column {
-                Text("مرشد التوجيه", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp)
-                Text("فضاء مستشار التوجيه والإرشاد المدرسي والمهني", color = Color.White.copy(alpha = .85f), fontSize = 11.sp)
-            } }, navigationIcon = { Icon(Icons.Default.MenuBook, null, tint = Color.White, modifier = Modifier.padding(start = 12.dp)) }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy))
+                Text("مرشد التوجيه", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
+                Text("فضاء مستشار التوجيه والإرشاد المدرسي والمهني", color = Color.White.copy(alpha = .86f), fontSize = 11.sp)
+            } }, navigationIcon = { Box(Modifier.padding(start = 12.dp).size(42.dp).clip(RoundedCornerShape(14.dp)).background(Color.White.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.MenuBook, null, tint = Color.White, modifier = Modifier.size(25.dp))
+            } }, colors = TopAppBarDefaults.topAppBarColors(containerColor = Navy))
         }, bottomBar = {
             NavigationBar(containerColor = Color.White) {
                 NavigationBarItem(selected == "الرئيسية", { selected = "الرئيسية" }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("الرئيسية") })
@@ -70,19 +75,43 @@ fun MorshidApp() {
                     "حول التطبيق" -> AboutScreen()
                     "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" })
                     else -> {
-                        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Navy)) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp)) {
-                                Text("مرحباً بك", color = Color.White.copy(alpha = .85f), fontSize = 15.sp)
-                                Text("كل أدوات التوجيه في مكان واحد", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp)
-                                Spacer(Modifier.height(8.dp))
-                                Text("نظم متابعة التلاميذ، وأدخل النتائج لتحصل على مؤشرات إحصائية أولية.", color = Color.White.copy(alpha = .9f), fontSize = 13.sp)
+                        Card(
+                            modifier = Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp)),
+                            shape = RoundedCornerShape(26.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+                        ) {
+                            Box(Modifier.background(Brush.linearGradient(listOf(Color(0xFF103B55), Color(0xFF087E8B), Color(0xFF20A6A0))))) {
+                                Box(Modifier.align(Alignment.TopEnd).padding(12.dp).size(112.dp).clip(RoundedCornerShape(40.dp)).background(Color.White.copy(alpha = .07f)))
+                                Column(Modifier.fillMaxWidth().padding(22.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("فضاؤك المهني", color = Color.White.copy(alpha = .88f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        Spacer(Modifier.weight(1f))
+                                        Icon(Icons.Default.AutoAwesome, null, tint = Color(0xFFFFD166), modifier = Modifier.size(23.dp))
+                                    }
+                                    Spacer(Modifier.height(10.dp))
+                                    Text("مرحباً بك 👋", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 25.sp)
+                                    Text("كل أدوات التوجيه في مكان واحد", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("تابع التلاميذ، حلّل النتائج، وأنجز تقاريرك بسهولة.", color = Color.White.copy(alpha = .9f), fontSize = 13.sp, lineHeight = 19.sp)
+                                    Spacer(Modifier.height(16.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(50.dp)).background(Color.White.copy(alpha = .16f)).padding(horizontal = 12.dp, vertical = 7.dp)) {
+                                        Icon(Icons.Default.Groups, null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                        Spacer(Modifier.width(7.dp))
+                                        Text("${records.size} تلميذ في قاعدة العمل", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                         Spacer(Modifier.height(16.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("الخدمات الرئيسية", fontWeight = FontWeight.ExtraBold, color = Navy, fontSize = 19.sp)
+                            Column {
+                                Text("اكتشف الخدمات", fontWeight = FontWeight.ExtraBold, color = Navy, fontSize = 20.sp)
+                                Text("اختر الأداة التي تريد العمل بها", color = Color(0xFF788894), fontSize = 12.sp)
+                            }
                             Spacer(Modifier.weight(1f))
-                            Text("${records.size} تلميذ مسجل", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFE2F3F2)).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                Text("6 خدمات", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                            }
                         }
                         Spacer(Modifier.height(10.dp))
                         androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
@@ -92,15 +121,32 @@ fun MorshidApp() {
                             modifier = Modifier.weight(1f)
                         ) {
                             gridItems(modules) { module ->
-                                Card(onClick = { selected = if (module.title == "تحليل النتائج") "تحليل النتائج" else module.title }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
-                                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                        Box(Modifier.size(44.dp).background(module.color.copy(alpha = .12f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                                            Icon(module.icon, null, tint = module.color, modifier = Modifier.size(25.dp))
+                                Card(
+                                    onClick = { selected = if (module.title == "تحليل النتائج") "تحليل النتائج" else module.title },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 154.dp).shadow(7.dp, RoundedCornerShape(22.dp)),
+                                    shape = RoundedCornerShape(22.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp, pressedElevation = 1.dp)
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(15.dp)) {
+                                        Row(verticalAlignment = Alignment.Top) {
+                                            Box(
+                                                Modifier.size(49.dp).shadow(5.dp, RoundedCornerShape(16.dp))
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(Brush.linearGradient(listOf(module.color.copy(alpha = .22f), module.color.copy(alpha = .08f)))),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(module.icon, null, tint = module.color, modifier = Modifier.size(27.dp))
+                                            }
+                                            Spacer(Modifier.weight(1f))
+                                            Icon(Icons.Default.ChevronLeft, null, tint = Color(0xFFB4C0C8), modifier = Modifier.size(20.dp))
                                         }
-                                        Spacer(Modifier.height(12.dp))
+                                        Spacer(Modifier.height(13.dp))
                                         Text(module.title, color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(module.subtitle, color = Color(0xFF687783), fontSize = 11.sp, lineHeight = 15.sp, minLines = 2)
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(module.subtitle, color = Color(0xFF687783), fontSize = 11.sp, lineHeight = 16.sp, minLines = 2)
+                                        Spacer(Modifier.height(8.dp))
+                                        Box(Modifier.width(32.dp).height(3.dp).clip(RoundedCornerShape(8.dp)).background(module.color.copy(alpha = .75f)))
                                     }
                                 }
                             }
