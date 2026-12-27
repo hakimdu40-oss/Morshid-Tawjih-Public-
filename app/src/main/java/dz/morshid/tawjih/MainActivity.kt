@@ -2,10 +2,14 @@ package dz.morshid.tawjih
 
 import android.os.Bundle
 import android.content.Context
+import android.net.Uri
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +56,28 @@ fun MorshidApp() {
     val context = LocalContext.current
     val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }
     LaunchedEffect(records.toList()) { saveRecords(context, records) }
+    val importCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val csv = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val imported = parseStudentCsv(csv)
+                records.addAll(imported)
+                Toast.makeText(context, "تم استيراد ${imported.size} سجل", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "تعذر قراءة الملف: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val exportCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(recordsToCsv(records)) }
+                Toast.makeText(context, "تم تصدير البيانات بنجاح", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                Toast.makeText(context, "تعذر حفظ الملف: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     val modules = listOf(
         Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),
         Module("استيراد الملفات", "Excel وملفات حجز النقاط", Icons.Default.FileUpload, Color(0xFF3568B8)),
@@ -79,7 +105,7 @@ fun MorshidApp() {
                 Spacer(Modifier.height(14.dp))
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
-                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" })
+                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size) { selected = "الرئيسية" }
                     else -> {
                         Card(
@@ -179,7 +205,7 @@ private fun AboutScreen() {
 }
 
 @Composable
-private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit) {
+private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onImport: () -> Unit, onExport: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var level by remember { mutableStateOf("الأولى ثانوي") }
     var section by remember { mutableStateOf("") }
@@ -187,6 +213,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit) {
     var repeat by remember { mutableStateOf(false) }
     var average by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
     val passed = records.count { it.average >= 10.0 }
     val rate = if (records.isEmpty()) 0.0 else passed * 100.0 / records.size
     Column(Modifier.fillMaxSize()) {
@@ -194,6 +221,14 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit) {
             Text("تحليل النتائج", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("الرئيسية") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(5.dp)); Text("استيراد CSV")
+            }
+            OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(5.dp)); Text("تصدير CSV")
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("عدد التلاميذ", records.size.toString(), Modifier.weight(1f))
@@ -239,15 +274,22 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(8.dp))
         Text("النتائج المدخلة", color = Navy, fontWeight = FontWeight.Bold)
+        OutlinedTextField(searchQuery, { searchQuery = it }, label = { Text("ابحث بالاسم أو القسم أو المستوى") }, modifier = Modifier.fillMaxWidth(), singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) })
+        val filteredRecords = records.filter { it.name.contains(searchQuery, true) || it.section.contains(searchQuery, true) || it.level.contains(searchQuery, true) }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
-            items(records) { item ->
+            items(filteredRecords) { item ->
                 Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(item.name, color = Navy, fontWeight = FontWeight.Bold)
                             Text("${item.level} • ${item.section} • ${item.gender} • ${if (item.repeat) "معيد" else "غير معيد"}", fontSize = 11.sp, color = Color.Gray)
                         }
-                        Text(String.format("%.2f/20", item.average), color = if (item.average >= 10) Teal else Color(0xFFB34D5A), fontWeight = FontWeight.ExtraBold)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(String.format("%.2f/20", item.average), color = if (item.average >= 10) Teal else Color(0xFFB34D5A), fontWeight = FontWeight.ExtraBold)
+                            IconButton(onClick = { (records as? androidx.compose.runtime.snapshots.SnapshotStateList<StudentRecord>)?.remove(item) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Default.DeleteOutline, "حذف السجل", tint = Color(0xFFB34D5A), modifier = Modifier.size(19.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -330,4 +372,53 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
         context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE)
             .edit().putString("students", array.toString()).apply()
     } catch (_: Exception) { }
+}
+
+
+/* CSV format: name;level;section;gender;repeat;average */
+private fun parseStudentCsv(raw: String): List<StudentRecord> {
+    val lines = raw.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
+    if (lines.isEmpty()) return emptyList()
+    return lines.drop(if (lines.first().contains("الاسم") || lines.first().contains("name", true)) 1 else 0).mapNotNull { line ->
+        val cells = parseCsvLine(line)
+        if (cells.size < 6) return@mapNotNull null
+        val mark = cells[5].trim().replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
+        if (mark !in 0.0..20.0 || cells[0].isBlank()) return@mapNotNull null
+        StudentRecord(
+            name = cells[0].trim(),
+            level = cells[1].trim(),
+            section = cells[2].trim(),
+            gender = if (cells[3].trim() == "أنثى") "أنثى" else "ذكر",
+            repeat = cells[4].trim().lowercase() in listOf("true", "1", "نعم", "معيد"),
+            average = mark
+        )
+    }
+}
+
+private fun parseCsvLine(line: String): List<String> {
+    val result = mutableListOf<String>()
+    val cell = StringBuilder()
+    var quoted = false
+    var i = 0
+    while (i < line.length) {
+        val ch = line[i]
+        when {
+            ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> { cell.append('"'); i++ }
+            ch == '"' -> quoted = !quoted
+            ch == ';' && !quoted -> { result.add(cell.toString()); cell.setLength(0) }
+            else -> cell.append(ch)
+        }
+        i++
+    }
+    result.add(cell.toString())
+    return result
+}
+
+private fun recordsToCsv(records: List<StudentRecord>): String {
+    fun q(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
+    val rows = mutableListOf("\uFEFFالاسم;المستوى;الشعبة/القسم;الجنس;معيد;المعدل")
+    records.forEach { s ->
+        rows.add(listOf(q(s.name), q(s.level), q(s.section), q(s.gender), s.repeat.toString(), s.average.toString()).joinToString(";"))
+    }
+    return rows.joinToString("\\r\\n")
 }
