@@ -279,6 +279,20 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                         Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                     }
                 }
+                val detailedGroups = records.groupBy { "${it.level} | ${it.section} | ${it.gender} | ${if (it.repeat) "معيد" else "غير معيد"}" }.toSortedMap()
+                if (detailedGroups.isNotEmpty()) {
+                    Spacer(Modifier.height(5.dp))
+                    Text("تحليل مفصل حسب المستوى والشعبة والجنس والإعادة", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    detailedGroups.forEach { (key, value) ->
+                        val success = value.count { it.average >= 10.0 }
+                        val pct = success * 100.0 / value.size
+                        val avg = value.map { it.average }.average()
+                        Text(
+                            "$key: ${value.size} • نجاح ${String.format("%.1f", pct)}% • معدل ${String.format("%.2f", avg)}/20",
+                            color = Color(0xFF526674), fontSize = 11.sp
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(8.dp))
