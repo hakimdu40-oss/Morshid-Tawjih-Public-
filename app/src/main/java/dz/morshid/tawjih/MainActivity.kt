@@ -420,5 +420,5 @@ private fun recordsToCsv(records: List<StudentRecord>): String {
     records.forEach { s ->
         rows.add(listOf(q(s.name), q(s.level), q(s.section), q(s.gender), s.repeat.toString(), s.average.toString()).joinToString(";"))
     }
-    return rows.joinToString("\\r\\n")
+    return rows.joinToString("\r\n")
 }
