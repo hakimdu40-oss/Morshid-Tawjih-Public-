@@ -77,9 +77,9 @@ fun MorshidApp() {
         }) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
                 Spacer(Modifier.height(14.dp))
-                when (selected) {
-                    "حول التطبيق" -> AboutScreen()
-                    "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" })
+                when {
+                    selected == "حول التطبيق" -> AboutScreen()
+                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size) { selected = "الرئيسية" }
                     else -> {
                         Card(
