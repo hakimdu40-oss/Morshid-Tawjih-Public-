@@ -59,8 +59,9 @@ fun MorshidApp() {
     val importCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             try {
-                val csv = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val imported = parseStudentCsv(csv)
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
+                val imported = if (bytes.size > 1 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) parseStudentXlsx(bytes)
+                    else parseStudentCsv(bytes.toString(Charsets.UTF_8))
                 val known = records.map { it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase() }.toMutableSet()
                 val fresh = imported.filter { known.add(it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase()) }
                 records.addAll(fresh)
@@ -407,6 +408,58 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
     } catch (_: Exception) { }
 }
 
+
+
+private fun parseStudentXlsx(bytes: ByteArray): List<StudentRecord> {
+    val files = mutableMapOf<String, ByteArray>()
+    java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.name == "xl/sharedStrings.xml" || entry.name == "xl/worksheets/sheet1.xml") files[entry.name] = zip.readBytes()
+            zip.closeEntry()
+        }
+    }
+    val sheet = files["xl/worksheets/sheet1.xml"] ?: throw IllegalArgumentException("ملف Excel لا يحتوي ورقة بيانات قابلة للقراءة")
+    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+    factory.isNamespaceAware = false
+    fun document(data: ByteArray) = factory.newDocumentBuilder().parse(data.inputStream())
+    val shared = mutableListOf<String>()
+    files["xl/sharedStrings.xml"]?.let { data ->
+        val nodes = document(data).getElementsByTagName("si")
+        for (i in 0 until nodes.length) {
+            val parts = (nodes.item(i) as org.w3c.dom.Element).getElementsByTagName("t")
+            val value = StringBuilder()
+            for (j in 0 until parts.length) value.append(parts.item(j).textContent)
+            shared.add(value.toString())
+        }
+    }
+    val root = document(sheet)
+    val rowNodes = root.getElementsByTagName("row")
+    val rows = mutableListOf<List<String>>()
+    for (i in 0 until rowNodes.length) {
+        val cells = (rowNodes.item(i) as org.w3c.dom.Element).getElementsByTagName("c")
+        val values = mutableMapOf<Int, String>()
+        for (j in 0 until cells.length) {
+            val cell = cells.item(j) as org.w3c.dom.Element
+            val ref = cell.getAttribute("r")
+            val letters = ref.takeWhile { it.isLetter() }.uppercase()
+            var col = 0
+            letters.forEach { col = col * 26 + (it - 'A' + 1) }
+            val v = cell.getElementsByTagName("v")
+            var value = if (v.length > 0) v.item(0).textContent else ""
+            if (cell.getAttribute("t") == "s") value = shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
+            if (cell.getAttribute("t") == "inlineStr") {
+                val texts = cell.getElementsByTagName("t")
+                value = if (texts.length > 0) texts.item(0).textContent else ""
+            }
+            values[(col - 1).coerceAtLeast(0)] = value
+        }
+        val max = values.keys.maxOrNull() ?: -1
+        rows.add((0..max).map { values[it].orEmpty() })
+    }
+    if (rows.isEmpty()) throw IllegalArgumentException("ورقة Excel فارغة")
+    return parseStudentCsv(rows.joinToString("\n") { row -> row.joinToString(";") { "\"" + it.replace("\"", "\"\"") + "\"" } })
+}
 
 /* CSV format: name;level;section;gender;repeat;average */
 private fun parseStudentCsv(raw: String): List<StudentRecord> {
