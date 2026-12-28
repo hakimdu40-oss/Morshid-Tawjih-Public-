@@ -1,0 +1,178 @@
+package dz.morshid.tawjih
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.exifinterface.media.ExifInterface
+import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScannerHubScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var extractedText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("اختر صورة لوثيقة واضحة لبدء القراءة.") }
+    var confidence by remember { mutableIntStateOf(-1) }
+    var busy by remember { mutableStateOf(false) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            extractedText = ""
+            confidence = -1
+            status = "تم اختيار الصورة. اضغط «استخراج النص»."
+        }
+    }
+
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("الماسح الذكي للوثائق", color = Color(0xFF103B55), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("OCR عربي • فرنسي • إنجليزي دون إنترنت", color = Color(0xFF087E8B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.DocumentScanner, null, tint = Color(0xFF087E8B), modifier = Modifier.size(28.dp))
+                    Spacer(Modifier.width(9.dp))
+                    Text("التعرّف الضوئي على الحروف OCR", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold)
+                }
+                Text("يقرأ الصور والمستندات المطبوعة. راجع النص المستخرج وصحّح الأسماء والأرقام قبل نسخه أو اعتماده.", color = Color(0xFF526674), fontSize = 12.sp, lineHeight = 18.sp)
+                OutlinedButton(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+                    Icon(Icons.Default.AddPhotoAlternate, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (selectedUri == null) "اختيار صورة من الهاتف" else "تغيير الصورة")
+                }
+                Button(
+                    onClick = {
+                        val uri = selectedUri ?: return@Button
+                        busy = true
+                        status = "جارٍ تجهيز محرك القراءة..."
+                        scope.launch {
+                            try {
+                                val result = withContext(Dispatchers.IO) { runLocalOcr(context, uri) }
+                                extractedText = result.first
+                                confidence = result.second
+                                status = if (result.first.isBlank()) "لم يتم العثور على نص واضح. جرّب صورة أوضح وإضاءة أفضل." else "اكتملت القراءة. راجع النص يدوياً قبل استخدامه."
+                            } catch (e: Exception) {
+                                status = "تعذرت القراءة: ${e.message ?: "خطأ غير معروف"}"
+                            } finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = selectedUri != null && !busy
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                    else Icon(Icons.Default.TextFields, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (busy) "جارٍ استخراج النص..." else "استخراج النص")
+                }
+                Text(status, color = Color(0xFF526674), fontSize = 12.sp, lineHeight = 18.sp)
+                if (confidence >= 0) Text("مؤشر ثقة المحرك: $confidence/100 — ليس ضماناً لصحة النص.", color = Color(0xFF8A5A20), fontSize = 11.sp)
+            }
+        }
+        if (extractedText.isNotEmpty()) {
+            Card(Modifier.weight(1f), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxSize().padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("النص المستخرج (قابل للتصحيح)", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OCR", extractedText)) }) {
+                            Icon(Icons.Default.ContentCopy, null); Text("نسخ")
+                        }
+                    }
+                    OutlinedTextField(
+                        value = extractedText,
+                        onValueChange = { extractedText = it },
+                        modifier = Modifier.fillMaxSize(),
+                        placeholder = { Text("سيظهر النص هنا...") },
+                        minLines = 8
+                    )
+                }
+            }
+        } else {
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2F6))) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("لأفضل نتيجة", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold)
+                    Text("• صوّر الورقة كاملة وبشكل مستقيم.\n• تجنّب الظلال والانعكاس والاهتزاز.\n• الخط المطبوع أوضح من الكتابة اليدوية.\n• دقّق الأسماء والتواريخ والمعدلات.", color = Color(0xFF526674), fontSize = 12.sp, lineHeight = 19.sp)
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E5))) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("ماسح OMR — قيد التجهيز", color = Color(0xFF8A5A20), fontWeight = FontWeight.ExtraBold)
+                Text("سيُخصص لورقة إجابة معيارية بعلامات تثبيت وفقاعات اختيار، مع مفتاح تصحيح ونتيجة قابلة للمراجعة. لا تعتمد على قراءة OMR قبل اعتماد النموذج واختباره.", color = Color(0xFF75552E), fontSize = 11.sp, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
+private fun runLocalOcr(context: android.content.Context, uri: Uri): Pair<String, Int> {
+    val dataRoot = File(context.filesDir, "tesseract")
+    val tessData = File(dataRoot, "tessdata")
+    if (!tessData.exists()) tessData.mkdirs()
+    listOf("ara", "fra", "eng").forEach { lang ->
+        val target = File(tessData, "$lang.traineddata")
+        if (!target.exists() || target.length() < 100_000L) {
+            context.assets.open("tessdata/$lang.traineddata").use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            }
+        }
+    }
+    val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+        val bytes = input.readBytes()
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        var sample = 1
+        while (options.outWidth / sample > 2600 || options.outHeight / sample > 3600) sample *= 2
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalArgumentException("صيغة الصورة غير مدعومة")
+        val orientation = try { ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+        val degrees = when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> 0f
+        }
+        if (degrees == 0f) decoded else {
+            val matrix = Matrix().apply { postRotate(degrees) }
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also { if (it !== decoded) decoded.recycle() }
+        }
+    } ?: throw IllegalArgumentException("تعذر فتح الصورة")
+    val engine = TessBaseAPI()
+    try {
+        if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) throw IllegalStateException("تعذر تحميل بيانات اللغات. أعد تثبيت التطبيق أو تحقق من ملفات اللغة.")
+        engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+        engine.setImage(bitmap)
+        val text = engine.utF8Text ?: ""
+        val score = engine.meanConfidence().coerceIn(0, 100)
+        return text.trim() to score
+    } finally {
+        engine.recycle()
+        bitmap.recycle()
+    }
+}
