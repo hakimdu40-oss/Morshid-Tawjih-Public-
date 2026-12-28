@@ -659,10 +659,14 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
     val headerIndex = rows.take(15).indexOfFirst { isNameHeader(normalizedRow(it)) }
     if (headerIndex < 0) return emptyList()
     val header = normalizedRow(rows[headerIndex])
-    fun column(vararg names: String): Int = header.indexOfFirst { h ->
-        names.any { name ->
-            val n = normalizeImportHeader(name)
-            h == n || (n.length > 3 && h.contains(n))
+    fun column(vararg names: String): Int {
+        val aliases = names.map(::normalizeImportHeader)
+        // Prefer exact matches first. Substring matching short aliases such as
+        // "nom" can incorrectly match "prenom" in French export headers.
+        val exact = header.indexOfFirst { it in aliases }
+        if (exact >= 0) return exact
+        return header.indexOfFirst { h ->
+            aliases.any { alias -> alias.length >= 5 && h.contains(alias) }
         }
     }
     val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
