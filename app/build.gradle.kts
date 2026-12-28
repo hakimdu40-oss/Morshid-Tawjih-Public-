@@ -11,8 +11,8 @@ android {
         applicationId = "dz.morshid.tawjih"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     signingConfigs {
@@ -53,5 +53,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    // Apache POI Android port: supports legacy XLS and modern XLSX workbooks.
+    implementation("com.github.SUPERCILEX.poi-android:poi:3.17")
+    implementation("com.github.SUPERCILEX.poi-android:proguard:3.17")
+    compileOnly("org.apache.poi:poi-ooxml:3.17")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
