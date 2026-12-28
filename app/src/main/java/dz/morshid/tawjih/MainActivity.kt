@@ -310,9 +310,9 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             OutlinedButton(onClick = onBackupImport, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(5.dp)); Text("استرجاع نسخة") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("عدد التلاميذ", records.size.toString(), Modifier.weight(1f))
-            StatCard("ناجحون", passed.toString(), Modifier.weight(1f))
-            StatCard("نسبة النجاح", String.format("%.1f%%", rate), Modifier.weight(1f))
+            StatCard("عدد التلاميذ", records.size.toString(), Modifier.weight(1f), Icons.Default.Groups, Color(0xFF3568B8))
+            StatCard("ناجحون", passed.toString(), Modifier.weight(1f), Icons.Default.CheckCircle, Color(0xFF2E8B57))
+            StatCard("نسبة النجاح", String.format("%.1f%%", rate), Modifier.weight(1f), Icons.Default.TrendingUp, Color(0xFF087E8B))
         }
         Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,11 +468,14 @@ private fun ReportsScreen(records: List<StudentRecord>, onBack: () -> Unit, onEx
 }
 
 @Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, textAlign = TextAlign.Center)
-            Text(label, color = Color.Gray, fontSize = 10.sp, textAlign = TextAlign.Center)
+private fun StatCard(label: String, value: String, modifier: Modifier = Modifier, icon: ImageVector = Icons.Default.Insights, accent: Color = Teal) {
+    Card(modifier, shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(11.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(accent.copy(alpha = .12f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Text(value, color = accent, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, textAlign = TextAlign.Center)
+            Text(label, color = Color.Gray, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, textAlign = TextAlign.Center)
         }
     }
 }
