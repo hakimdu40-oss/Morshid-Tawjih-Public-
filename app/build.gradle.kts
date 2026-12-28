@@ -11,9 +11,29 @@ android {
         applicationId = "dz.morshid.tawjih"
         minSdk = 23
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = System.getenv("MORSHID_KEYSTORE_FILE")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("MORSHID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("MORSHID_KEY_ALIAS") ?: "morshid"
+                keyPassword = System.getenv("MORSHID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
