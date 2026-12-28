@@ -289,13 +289,17 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
     val rate = if (recordsWithAverage.isEmpty()) 0.0 else passed * 100.0 / recordsWithAverage.size
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("تحليل النتائج", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Analytics, null, tint = Teal, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("تحليل النتائج", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("الرئيسية") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(onClick = onImport, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(5.dp)); Text("استيراد CSV")
+                Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(5.dp)); Text("استيراد Excel / CSV")
             }
             OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(5.dp)); Text("تصدير CSV")
@@ -311,10 +315,14 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             StatCard("نسبة النجاح", String.format("%.1f%%", rate), Modifier.weight(1f))
         }
         Spacer(Modifier.height(10.dp))
-        Text("إضافة نتيجة تلميذ", color = Navy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        OutlinedTextField(name, { name = it }, label = { Text("اسم التلميذ") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(level, { level = it }, label = { Text("المستوى") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-        OutlinedTextField(section, { section = it }, label = { Text("الشعبة / القسم") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.PersonAddAlt1, null, tint = Teal, modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(7.dp))
+            Text("إضافة نتيجة تلميذ", color = Navy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        OutlinedTextField(name, { name = it }, label = { Text("اسم التلميذ") }, leadingIcon = { Icon(Icons.Default.Person, null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(level, { level = it }, label = { Text("المستوى") }, leadingIcon = { Icon(Icons.Default.School, null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(section, { section = it }, label = { Text("الشعبة / القسم") }, leadingIcon = { Icon(Icons.Default.Groups, null) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = gender == "ذكر", onClick = { gender = "ذكر" }, label = { Text("ذكر") })
             FilterChip(selected = gender == "أنثى", onClick = { gender = "أنثى" }, label = { Text("أنثى") })
