@@ -109,7 +109,11 @@ fun MorshidApp() {
             teacherMarks.clear()
             teacherMarks.addAll(loadTeacherMarks(context))
             Toast.makeText(context, "تم استيراد وتحليل الملفات. السجلات الحالية: ${teacherMarks.size}", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) { Toast.makeText(context, "تعذر تحليل وثائق الحجز: ${e.message}", Toast.LENGTH_LONG).show() }
+        } catch (e: Exception) {
+            teacherMarks.clear()
+            teacherMarks.addAll(loadTeacherMarks(context))
+            Toast.makeText(context, "تم حفظ ما أمكن تحليله. ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) try {
