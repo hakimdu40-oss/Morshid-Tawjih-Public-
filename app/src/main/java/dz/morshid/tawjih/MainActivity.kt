@@ -803,12 +803,14 @@ private fun parseTeacherBookingRows(rows:List<List<String>>,metadata:String):Lis
  }
 }
 private fun parseTeacherBookingHtml(html:String):List<TeacherMarkRecord>{
- val doc=org.jsoup.Jsoup.parse(html);val out=mutableListOf<TeacherMarkRecord>()
+ val doc=org.jsoup.Jsoup.parse(html)
+ // Algerian teacher booking exports put the class/subject title in a separate
+ // table before the marks table. Use the whole document as metadata context.
+ val metadata=doc.text()
+ val out=mutableListOf<TeacherMarkRecord>()
  doc.select("table").forEach{table->
-  val rows=table.select("tr").map{tr->tr.select("th,td").map{it.text().trim()}}.filter{it.isNotEmpty()}
-  var node:org.jsoup.nodes.Element?=table
-  val context=buildString{repeat(5){if(node!=null){append(" ").append(node!!.text());node=node!!.parent()}}}
-  out.addAll(parseTeacherBookingRows(rows,context))
+  val rows=table.select("tr").map{tr->tr.children().filter{it.tagName()=="th"||it.tagName()=="td"}.map{it.text().trim()}}.filter{it.isNotEmpty()}
+  out.addAll(parseTeacherBookingRows(rows,metadata))
  }
  if(out.isEmpty())throw IllegalArgumentException("لم أتعرف على جدول حجز النقاط. تحقق من وجود أعمدة الاسم ومعدل المادة أو العلامات.")
  return out
