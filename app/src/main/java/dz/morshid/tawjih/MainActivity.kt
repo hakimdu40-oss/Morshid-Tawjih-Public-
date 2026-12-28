@@ -595,7 +595,8 @@ private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
 }
 
 /* Arabic/French headers are normalized to tolerate accents, spacing and punctuation. */
-private fun normalizeImportHeader(value: String): String = value.trim().lowercase()
+private fun normalizeImportHeader(value: String): String = java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+    .replace(Regex("\\p{M}+"), "")
     .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
     .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
