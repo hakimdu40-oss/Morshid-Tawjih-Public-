@@ -177,6 +177,7 @@ fun MorshidApp() {
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
                     selected == "الإعلام المدرسي" -> GuidanceInfoScreen(onBack = { selected = "الرئيسية" })
+                    selected == "OCR و OMR" -> ScannerHubScreen(onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
