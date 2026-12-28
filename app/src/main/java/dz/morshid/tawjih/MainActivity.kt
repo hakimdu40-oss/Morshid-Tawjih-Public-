@@ -1048,7 +1048,7 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
     if (rows.isEmpty()) return emptyList()
     fun normalizedRow(row: List<String>) = row.map(::normalizeImportHeader)
     fun isNameHeader(header: List<String>): Boolean {
-        val full = header.any { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
+        val full = header.any { it in listOf("الاسم واللقب", "اللقب والاسم", "اللقب و الاسم", "الاسم و اللقب", "اسم ولقب", "لقب واسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
         val surname = header.any { it in listOf("اللقب", "nom", "nomfamille", "surname", "lastname").map(::normalizeImportHeader) }
         val first = header.any { it in listOf("الاسم", "prenom", "firstname", "givenname").map(::normalizeImportHeader) }
         return full || (surname && first)
@@ -1066,7 +1066,7 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
             aliases.any { alias -> alias.length >= 5 && h.contains(alias) }
         }
     }
-    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
+    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اللقب و الاسم", "الاسم و اللقب", "اسم ولقب", "لقب واسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
     val surnameCol = column("اللقب", "nom", "nomfamille", "surname", "lastname")
     val firstNameCol = column("الاسم", "prenom", "firstname", "givenname")
     val nameCol = if (fullNameCol >= 0) fullNameCol else if (surnameCol >= 0 && firstNameCol >= 0) -1 else column("الاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname", "nom")
@@ -1075,6 +1075,14 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
     }
     val levelCol = column("المستوى", "السنة الدراسية", "niveau", "level", "annee")
     val sectionCol = column("الشعبة", "القسم", "الفوج", "الشعبة والقسم", "section", "classe", "groupe", "division", "filiere")
+    val titleContext = rows.take(headerIndex).flatten().joinToString(" ").replace(Regex("\\s+"), " ")
+    val inferredLevel = when {
+        normalizeImportHeader(titleContext).contains("ثالثهثانوي") -> "ثالثة ثانوي"
+        normalizeImportHeader(titleContext).contains("ثانيهثانوي") -> "ثانية ثانوي"
+        normalizeImportHeader(titleContext).contains("اوليثانوي") -> "أولى ثانوي"
+        else -> "غير محدد"
+    }
+    val inferredSection = listOf("جدع مشترك آداب", "جذع مشترك آداب", "جدع مشترك علوم وتكنولوجيا", "جذع مشترك علوم وتكنولوجيا", "علوم تجريبية", "آداب وفلسفة", "تقني رياضي هندسة الطرائق").firstOrNull { normalizeImportHeader(titleContext).contains(normalizeImportHeader(it)) } ?: "غير محدد"
     val genderCol = column("الجنس", "نوع الجنس", "sexe", "genre", "gender")
     val repeatCol = column("الإعادة", "حالة الإعادة", "معيد", "redoublant", "redoublement", "repeat")
     val averageCol = column("المعدل", "المعدل العام", "معدل الفصل", "معدل الثلاثي", "moyenne", "average")
@@ -1089,8 +1097,8 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
         val average = parsedAverage ?: 0.0
         StudentRecord(
             name,
-            value(levelCol).ifBlank { "غير محدد" },
-            value(sectionCol).ifBlank { "غير محدد" },
+            value(levelCol).ifBlank { inferredLevel },
+            value(sectionCol).ifBlank { inferredSection },
             when {
                 gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille" -> "أنثى"
                 gender.contains("ذكر") || gender == "m" || gender.contains("masculin") || gender == "male" || gender == "garcon" -> "ذكر"
