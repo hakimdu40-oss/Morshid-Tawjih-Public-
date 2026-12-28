@@ -590,7 +590,7 @@ private fun ImportCenterScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("مركز استيراد الوثائق", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Text("كل نوع من الملفات له خانة مستقلة", color = Color(0xFF71818D), fontSize = 12.sp)
+                Text("استيراد جماعي لأكثر من 100 ملف مع فصل كل نوع", color = Color(0xFF71818D), fontSize = 12.sp)
             }
             TextButton(onClick = onBack) { Text("رجوع") }
         }
@@ -605,7 +605,7 @@ private fun ImportCenterScreen(
         ImportActionCard(
             title = "استيراد وثيقة تحليل النتائج",
             subtitle = "خانة مستقلة لوثيقة تحليل النتائج الخاصة بالمؤسسة",
-            detail = "تُحفظ الوثيقة في قسم تحليل النتائج دون خلطها بقائمة التلاميذ.",
+            detail = "اختر أكثر من 100 ملف دفعة واحدة؛ تُحفظ كلها في قسم تحليل النتائج.",
             icon = Icons.Default.Assessment,
             colors = listOf(Color(0xFF6A4C93), Color(0xFF9B72CF)),
             onClick = onImportAnalysis
@@ -613,7 +613,7 @@ private fun ImportCenterScreen(
         ImportActionCard(
             title = "استيراد ملف حجز نقاط الأساتذة",
             subtitle = "خانة مستقلة لملفات حجز النقاط المستلمة من الأساتذة",
-            detail = "يُحفظ الملف في قسم حجز النقاط بشكل منفصل عن الوثائق الأخرى.",
+            detail = "اختر أكثر من 100 ملف دفعة واحدة؛ تُحفظ كلها في قسم حجز النقاط.",
             icon = Icons.Default.Score,
             colors = listOf(Color(0xFFB45F06), Color(0xFFE59A32)),
             onClick = onImportTeacherBooking
