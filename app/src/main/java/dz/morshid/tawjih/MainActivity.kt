@@ -469,7 +469,7 @@ private fun normalizeImportHeader(value: String): String = value.trim().lowercas
 private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val lines = raw.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
     if (lines.isEmpty()) return emptyList()
-    val delimiter = listOf(';', ',', '\\t').maxByOrNull { d -> lines.first().count { it == d } } ?: ';'
+    val delimiter = listOf(';', ',', '\t').maxByOrNull { d -> lines.first().count { it == d } } ?: ';'
     val rows = lines.map { parseCsvLine(it, delimiter) }
     val header = rows.first().map(::normalizeImportHeader)
     fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
