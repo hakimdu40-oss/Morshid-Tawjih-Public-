@@ -348,7 +348,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
         OutlinedTextField(average, { average = it }, label = { Text("المعدل من 20") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         Button(onClick = {
-            val mark = average.replace(',', '.').toDoubleOrNull()
+            val mark = parseSchoolMark(average)
             if (name.isBlank() || section.isBlank() || mark == null || mark !in 0.0..20.0) {
                 error = "أدخل الاسم والقسم ومعدلاً صحيحاً بين 0 و20."
             } else {
@@ -813,14 +813,48 @@ private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
 }
 
 /* Distinguish students with the same name using their normalized birth date. */
+private fun normalizeArabicDigits(value: String): String = value.map { ch ->
+    when (ch) {
+        '٠', '۰' -> '0'; '١', '۱' -> '1'; '٢', '۲' -> '2'; '٣', '۳' -> '3'
+        '٤', '۴' -> '4'; '٥', '۵' -> '5'; '٦', '۶' -> '6'; '٧', '۷' -> '7'
+        '٨', '۸' -> '8'; '٩', '۹' -> '9'; else -> ch
+    }
+}.joinToString("")
+
 private fun normalizeBirthDate(value: String): String {
-    val raw = value.trim()
+    val raw = normalizeArabicDigits(value.trim())
     if (raw.isBlank()) return ""
-    val digits = raw.map { ch -> when (ch) { '٠' -> '0'; '١' -> '1'; '٢' -> '2'; '٣' -> '3'; '٤' -> '4'; '٥' -> '5'; '٦' -> '6'; '٧' -> '7'; '٨' -> '8'; '٩' -> '9'; else -> ch } }.joinToString("")
-    val parts = digits.split(Regex("[./\\-\\s]+")).filter { it.isNotBlank() }
-    if (parts.size != 3) return digits.lowercase()
-    val (day, month, year) = if (parts[0].length == 4) Triple(parts[2], parts[1], parts[0]) else Triple(parts[0], parts[1], parts[2])
-    return if (day.toIntOrNull() in 1..31 && month.toIntOrNull() in 1..12 && year.toIntOrNull() in 1900..2100) "%04d-%02d-%02d".format(year.toInt(), month.toInt(), day.toInt()) else digits.lowercase()
+    val parts = raw.split(Regex("[./\\-\\s]+")).filter { it.isNotBlank() }
+    if (parts.size != 3) return raw.lowercase()
+    val (dayText, monthText, yearText) =
+        if (parts[0].length == 4) Triple(parts[2], parts[1], parts[0])
+        else Triple(parts[0], parts[1], parts[2])
+    val day = dayText.toIntOrNull() ?: return raw.lowercase()
+    val month = monthText.toIntOrNull() ?: return raw.lowercase()
+    val year = yearText.toIntOrNull() ?: return raw.lowercase()
+    return try {
+        if (year !in 1900..2100) return raw.lowercase()
+        val date = java.time.LocalDate.of(year, month, day)
+        "%04d-%02d-%02d".format(date.year, date.monthValue, date.dayOfMonth)
+    } catch (_: java.time.DateTimeException) {
+        raw.lowercase()
+    }
+}
+
+private fun parseSchoolMark(value: String): Double? {
+    var text = normalizeArabicDigits(value).trim()
+        .replace("\u00A0", "").replace("\u202F", "").replace(" ", "")
+        .replace('٫', '.').replace("٬", "")
+    if (text.isBlank()) return null
+    val comma = text.lastIndexOf(',')
+    val dot = text.lastIndexOf('.')
+    text = when {
+        comma >= 0 && dot >= 0 && comma > dot -> text.replace(".", "").replace(',', '.')
+        comma >= 0 && dot >= 0 -> text.replace(",", "")
+        comma >= 0 -> text.replace(',', '.')
+        else -> text
+    }
+    return text.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..20.0 }
 }
 
 private fun studentDuplicateKey(student: StudentRecord): String {
@@ -883,7 +917,7 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
         if (name.isBlank()) return@mapNotNull null
         val gender = normalizeImportHeader(value(genderCol))
         val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
-        val parsedAverage = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 }
+        val parsedAverage = parseSchoolMark(value(averageCol))
         val average = parsedAverage ?: 0.0
         StudentRecord(
             name,
