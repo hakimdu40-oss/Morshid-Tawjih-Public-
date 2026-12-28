@@ -60,8 +60,8 @@ fun MorshidApp() {
         if (uri != null) {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
-                val imported = if (bytes.size > 1 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) parseStudentXlsx(bytes)
-                    else parseStudentCsv(bytes.toString(Charsets.UTF_8))
+                val isExcel = bytes.size > 2 && ((bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) || (bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()))
+                val imported = if (isExcel) parseStudentExcel(bytes) else parseStudentCsv(bytes.toString(Charsets.UTF_8))
                 val known = records.map { it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase() }.toMutableSet()
                 val fresh = imported.filter { known.add(it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase()) }
                 records.addAll(fresh)
@@ -203,7 +203,7 @@ private fun AboutScreen() {
             Spacer(Modifier.height(8.dp))
             Text("تطبيق مساعد لمستشاري التوجيه والإرشاد المدرسي والمهني في الجزائر.", fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
-            Text("الإصدار 0.4.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
+            Text("الإصدار 0.5.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -422,58 +422,35 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
 
 
 
-private fun parseStudentXlsx(bytes: ByteArray): List<StudentRecord> {
-    val files = mutableMapOf<String, ByteArray>()
-    java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            if (entry.name == "xl/sharedStrings.xml" || entry.name == "xl/worksheets/sheet1.xml") files[entry.name] = zip.readBytes()
-            zip.closeEntry()
-        }
-    }
-    val sheet = files["xl/worksheets/sheet1.xml"] ?: throw IllegalArgumentException("ملف Excel لا يحتوي ورقة بيانات قابلة للقراءة")
-    val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
-    factory.isNamespaceAware = false
-    fun document(data: ByteArray) = factory.newDocumentBuilder().parse(data.inputStream())
-    val shared = mutableListOf<String>()
-    files["xl/sharedStrings.xml"]?.let { data ->
-        val nodes = document(data).getElementsByTagName("si")
-        for (i in 0 until nodes.length) {
-            val parts = (nodes.item(i) as org.w3c.dom.Element).getElementsByTagName("t")
-            val value = StringBuilder()
-            for (j in 0 until parts.length) value.append(parts.item(j).textContent)
-            shared.add(value.toString())
-        }
-    }
-    val root = document(sheet)
-    val rowNodes = root.getElementsByTagName("row")
-    val rows = mutableListOf<List<String>>()
-    for (i in 0 until rowNodes.length) {
-        val cells = (rowNodes.item(i) as org.w3c.dom.Element).getElementsByTagName("c")
-        val values = mutableMapOf<Int, String>()
-        for (j in 0 until cells.length) {
-            val cell = cells.item(j) as org.w3c.dom.Element
-            val ref = cell.getAttribute("r")
-            val letters = ref.takeWhile { it.isLetter() }.uppercase()
-            var col = 0
-            letters.forEach { col = col * 26 + (it - 'A' + 1) }
-            val v = cell.getElementsByTagName("v")
-            var value = if (v.length > 0) v.item(0).textContent else ""
-            if (cell.getAttribute("t") == "s") value = shared.getOrNull(value.toIntOrNull() ?: -1).orEmpty()
-            if (cell.getAttribute("t") == "inlineStr") {
-                val texts = cell.getElementsByTagName("t")
-                value = if (texts.length > 0) texts.item(0).textContent else ""
+private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
+    val result = mutableListOf<StudentRecord>()
+    val input = java.io.ByteArrayInputStream(bytes)
+    org.apache.poi.ss.usermodel.WorkbookFactory.create(input).use { workbook ->
+        val formatter = org.apache.poi.ss.usermodel.DataFormatter(java.util.Locale("ar", "DZ"))
+        val evaluator = workbook.creationHelper.createFormulaEvaluator()
+        for (sheetIndex in 0 until workbook.numberOfSheets) {
+            val sheet = workbook.getSheetAt(sheetIndex)
+            val rows = mutableListOf<List<String>>()
+            for (rowIndex in sheet.firstRowNum..sheet.lastRowNum) {
+                val row = sheet.getRow(rowIndex)
+                if (row == null) {
+                    rows.add(emptyList())
+                    continue
+                }
+                val first = row.firstCellNum.toInt().coerceAtLeast(0)
+                val last = row.lastCellNum.toInt().coerceAtLeast(first)
+                rows.add((first until last).map { col ->
+                    row.getCell(col)?.let { cell -> formatter.formatCellValue(cell, evaluator).trim() }.orEmpty()
+                })
             }
-            values[(col - 1).coerceAtLeast(0)] = value
+            result.addAll(parseStudentTable(rows, sheet.sheetName))
         }
-        val max = values.keys.maxOrNull() ?: -1
-        rows.add((0..max).map { values[it].orEmpty() })
     }
-    if (rows.isEmpty()) throw IllegalArgumentException("ورقة Excel فارغة")
-    return parseStudentCsv(rows.joinToString("\n") { row -> row.joinToString(";") { "\"" + it.replace("\"", "\"\"") + "\"" } })
+    if (result.isEmpty()) throw IllegalArgumentException("لم أجد جدول تلاميذ بعناوين معروفة داخل أوراق ملف Excel")
+    return result
 }
 
-/* Import headers in Arabic or French; average is optional for digitized student rosters. */
+/* Arabic/French headers are normalized to tolerate accents, spacing and punctuation. */
 private fun normalizeImportHeader(value: String): String = value.trim().lowercase()
     .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
     .replace(Regex("[^\\p{L}\\p{N}]"), "")
@@ -482,28 +459,54 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val lines = raw.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
     if (lines.isEmpty()) return emptyList()
     val delimiter = listOf(';', ',', '\t').maxByOrNull { d -> lines.first().count { it == d } } ?: ';'
-    val rows = lines.map { parseCsvLine(it, delimiter) }
-    val header = rows.first().map(::normalizeImportHeader)
-    fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
-    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nometprenom") .map(::normalizeImportHeader) }
+    return parseStudentTable(lines.map { parseCsvLine(it, delimiter) }, "CSV")
+}
+
+private fun parseStudentTable(rows: List<List<String>>, sourceName: String): List<StudentRecord> {
+    if (rows.isEmpty()) return emptyList()
+    fun normalizedRow(row: List<String>) = row.map(::normalizeImportHeader)
+    fun isNameHeader(header: List<String>): Boolean {
+        val full = header.any { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname").map(::normalizeImportHeader) }
+        val surname = header.any { it in listOf("اللقب", "nomfamille", "surname", "lastname").map(::normalizeImportHeader) }
+        val first = header.any { it in listOf("الاسم", "prenom", "firstname", "givenname").map(::normalizeImportHeader) }
+        return full || (surname && first)
+    }
+    val headerIndex = rows.take(15).indexOfFirst { isNameHeader(normalizedRow(it)) }
+    if (headerIndex < 0) return emptyList()
+    val header = normalizedRow(rows[headerIndex])
+    fun column(vararg names: String): Int = header.indexOfFirst { h ->
+        names.any { name ->
+            val n = normalizeImportHeader(name)
+            h == n || (n.length > 3 && h.contains(n))
+        }
+    }
+    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname").map(::normalizeImportHeader) }
     val surnameCol = column("اللقب", "nomfamille", "surname", "lastname")
     val firstNameCol = column("الاسم", "prenom", "firstname", "givenname")
     val nameCol = if (fullNameCol >= 0) fullNameCol else if (surnameCol >= 0 && firstNameCol >= 0) -1 else column("الاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
-    if (nameCol < 0 && !(surnameCol >= 0 && firstNameCol >= 0)) throw IllegalArgumentException("لم أتعرف على عمود الاسم أو عمودي اللقب والاسم في الملف")
+    if (nameCol < 0 && !(surnameCol >= 0 && firstNameCol >= 0)) {
+        throw IllegalArgumentException("لم أتعرف على عمود الاسم في الورقة: $sourceName")
+    }
     val levelCol = column("المستوى", "السنة الدراسية", "niveau", "level", "annee")
     val sectionCol = column("الشعبة", "القسم", "الفوج", "الشعبة والقسم", "section", "classe", "groupe", "filiere")
     val genderCol = column("الجنس", "نوع الجنس", "sexe", "genre", "gender")
     val repeatCol = column("الإعادة", "حالة الإعادة", "معيد", "redoublant", "redoublement", "repeat")
     val averageCol = column("المعدل", "المعدل العام", "معدل الفصل", "معدل الثلاثي", "moyenne", "average")
-    return rows.drop(1).mapNotNull { cells ->
+    return rows.drop(headerIndex + 1).mapNotNull { cells ->
         fun value(index: Int) = if (index in cells.indices) cells[index].trim() else ""
         val name = if (nameCol >= 0) value(nameCol) else listOf(value(surnameCol), value(firstNameCol)).filter { it.isNotBlank() }.joinToString(" ")
         if (name.isBlank()) return@mapNotNull null
         val gender = normalizeImportHeader(value(genderCol))
         val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
         val average = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 } ?: 0.0
-        StudentRecord(name, value(levelCol).ifBlank { "غير محدد" }, value(sectionCol).ifBlank { "غير محدد" },
-            if (gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille") "أنثى" else "ذكر", repeat, average)
+        StudentRecord(
+            name,
+            value(levelCol).ifBlank { "غير محدد" },
+            value(sectionCol).ifBlank { "غير محدد" },
+            if (gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille") "أنثى" else "ذكر",
+            repeat,
+            average
+        )
     }
 }
 
