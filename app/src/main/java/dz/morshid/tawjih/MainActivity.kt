@@ -71,6 +71,31 @@ fun MorshidApp() {
             }
         }
     }
+    val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) try {
+            val graded = records.filter { it.hasAverage }
+            val passed = graded.count { it.average >= 10.0 }
+            val lines = mutableListOf("\uFEFFالمؤشر;القيمة")
+            lines.add("إجمالي التلاميذ;${records.size}")
+            lines.add("ذوو المعدلات;${graded.size}")
+            lines.add("الناجحون;$passed")
+            lines.add("نسبة النجاح;${if (graded.isEmpty()) "غير متاح" else String.format("%.1f%%", passed * 100.0 / graded.size)}")
+            lines.add("المعدل العام;${if (graded.isEmpty()) "غير متاح" else String.format("%.2f", graded.map { it.average }.average())}")
+            lines.add("ذكور;${records.count { it.gender == "ذكر" }}")
+            lines.add("إناث;${records.count { it.gender == "أنثى" }}")
+            lines.add("معيدون;${records.count { it.repeat }}")
+            records.groupBy { it.level + " - " + it.section }.toSortedMap().forEach { (group, students) ->
+                val marks = students.filter { it.hasAverage }
+                val success = marks.count { it.average >= 10.0 }
+                lines.add("المجموعة: $group;${students.size}")
+                lines.add("نسبة النجاح - $group;${if (marks.isEmpty()) "غير متاح" else String.format("%.1f%%", success * 100.0 / marks.size)}")
+            }
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(lines.joinToString("\r\n")) }
+            Toast.makeText(context, "تم تصدير التقرير الإحصائي", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "تعذر تصدير التقرير: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
     val exportCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) {
             try {
@@ -144,7 +169,7 @@ fun MorshidApp() {
                     selected == "حول التطبيق" -> AboutScreen()
                     selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
-                    selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" })
+                    selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
@@ -379,7 +404,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
 }
 
 @Composable
-private fun ReportsScreen(records: List<StudentRecord>, onBack: () -> Unit) {
+private fun ReportsScreen(records: List<StudentRecord>, onBack: () -> Unit, onExport: () -> Unit) {
     val graded = records.filter { it.hasAverage }
     val passed = graded.count { it.average >= 10.0 }
     val average = if (graded.isEmpty()) 0.0 else graded.map { it.average }.average()
@@ -406,6 +431,9 @@ private fun ReportsScreen(records: List<StudentRecord>, onBack: () -> Unit) {
                 Text("ذكور: $boys • إناث: $girls • غير محدد: ${records.size - boys - girls}", color = Navy)
                 Text("المعيدون: $repeats • غير المعيدين: ${records.size - repeats}", color = Navy)
             }
+        }
+        Button(onClick = onExport, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(7.dp)); Text("تصدير التقرير إلى Excel / CSV")
         }
         Text("تفصيل حسب المستوى والقسم", color = Navy, fontWeight = FontWeight.ExtraBold)
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
