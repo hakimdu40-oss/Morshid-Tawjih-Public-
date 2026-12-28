@@ -731,7 +731,7 @@ private fun parseTeacherBookingHtml(html:String):List<TeacherMarkRecord>{
   val pr=col("أعمال تطبيقية أو تعبير شفوي /20","أعمال تطبيقية","travaux pratiques");val hw=col("معدل الفروض /20","معدل الفروض","moyenne des devoirs")
   val ex=col("الاختبار /20","الاختبار","examen");val es=col("التقديرات","التقدير","appreciation")
   if(av<0&&co<0&&hw<0&&ex<0)return@forEach
-  val around=table.parent()?.text().orEmpty()
+  val around=table.previousElementSibling()?.text().orEmpty()
   val mt=Regex("وثيقة المراقبة لقسم\\s*:\\s*(.*?)(?:،|,)\\s*لمادة\\s*:\\s*(.*?)(?:،|,)\\s*الفصل",RegexOption.IGNORE_CASE).find(around)
   val cls=mt?.groupValues?.get(1)?.trim().orEmpty();val subject=mt?.groupValues?.get(2)?.trim().orEmpty().ifBlank{"غير محددة"}
   val level=when{cls.contains("ثانية")->"ثانية ثانوي";cls.contains("ثالثة")->"ثالثة ثانوي";cls.contains("أولى")||cls.contains("اولى")->"أولى ثانوي";else->"غير محدد"}
