@@ -271,7 +271,7 @@ private fun AboutScreen() {
             Spacer(Modifier.height(8.dp))
             Text("تطبيق مساعد لمستشاري التوجيه والإرشاد المدرسي والمهني في الجزائر.", fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
-            Text("الإصدار 0.11.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
+            Text("الإصدار 0.12.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
         }
     }
 }
