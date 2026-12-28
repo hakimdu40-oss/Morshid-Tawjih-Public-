@@ -473,8 +473,11 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val rows = lines.map { parseCsvLine(it, delimiter) }
     val header = rows.first().map(::normalizeImportHeader)
     fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
-    val nameCol = column("الاسم", "الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
-    if (nameCol < 0) throw IllegalArgumentException("لم أتعرف على عمود الاسم في الملف")
+    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nometprenom") .map(::normalizeImportHeader) }
+    val surnameCol = column("اللقب", "nomfamille", "surname", "lastname")
+    val firstNameCol = column("الاسم", "prenom", "firstname", "givenname")
+    val nameCol = if (fullNameCol >= 0) fullNameCol else if (surnameCol >= 0 && firstNameCol >= 0) -1 else column("الاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
+    if (nameCol < 0 && !(surnameCol >= 0 && firstNameCol >= 0)) throw IllegalArgumentException("لم أتعرف على عمود الاسم أو عمودي اللقب والاسم في الملف")
     val levelCol = column("المستوى", "السنة الدراسية", "niveau", "level", "annee")
     val sectionCol = column("الشعبة", "القسم", "الفوج", "الشعبة والقسم", "section", "classe", "groupe", "filiere")
     val genderCol = column("الجنس", "نوع الجنس", "sexe", "genre", "gender")
@@ -482,7 +485,7 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val averageCol = column("المعدل", "المعدل العام", "معدل الفصل", "معدل الثلاثي", "moyenne", "average")
     return rows.drop(1).mapNotNull { cells ->
         fun value(index: Int) = if (index in cells.indices) cells[index].trim() else ""
-        val name = value(nameCol)
+        val name = if (nameCol >= 0) value(nameCol) else listOf(value(surnameCol), value(firstNameCol)).filter { it.isNotBlank() }.joinToString(" ")
         if (name.isBlank()) return@mapNotNull null
         val gender = normalizeImportHeader(value(genderCol))
         val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
