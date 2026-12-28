@@ -56,6 +56,6 @@ dependencies {
     // Apache POI Android port: supports legacy XLS and modern XLSX workbooks.
     implementation("com.github.SUPERCILEX.poi-android:poi:3.17")
     implementation("com.github.SUPERCILEX.poi-android:proguard:3.17")
-    compileOnly("org.apache.poi:poi-ooxml:3.17")
+    implementation("org.apache.poi:poi-ooxml:3.17")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
