@@ -54,6 +54,16 @@ jobs:
           echo "keystore_password=$PASSWORD" >> "$GITHUB_OUTPUT"
           echo "key_alias=morshid" >> "$GITHUB_OUTPUT"
 
+      - name: Prepare offline OCR language data
+        run: |
+          mkdir -p app/src/main/assets/tessdata
+          curl -L --fail --retry 3 https://github.com/tesseract-ocr/tessdata_fast/raw/main/ara.traineddata -o app/src/main/assets/tessdata/ara.traineddata
+          curl -L --fail --retry 3 https://github.com/tesseract-ocr/tessdata_fast/raw/main/fra.traineddata -o app/src/main/assets/tessdata/fra.traineddata
+          curl -L --fail --retry 3 https://github.com/tesseract-ocr/tessdata_fast/raw/main/eng.traineddata -o app/src/main/assets/tessdata/eng.traineddata
+          test -s app/src/main/assets/tessdata/ara.traineddata
+          test -s app/src/main/assets/tessdata/fra.traineddata
+          test -s app/src/main/assets/tessdata/eng.traineddata
+
       - name: Build optimized signed release APK
         env:
           MORSHID_KEYSTORE_FILE: ${{ steps.signing.outputs.keystore_file }}
