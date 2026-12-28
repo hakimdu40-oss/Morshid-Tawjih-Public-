@@ -166,9 +166,9 @@ private fun runLocalOcr(context: android.content.Context, uri: Uri): Pair<String
     val engine = TessBaseAPI()
     try {
         if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) throw IllegalStateException("تعذر تحميل بيانات اللغات. أعد تثبيت التطبيق أو تحقق من ملفات اللغة.")
-        engine.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
+        engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
         engine.setImage(bitmap)
-        val text = engine.utF8Text ?: ""
+        val text = engine.getUTF8Text() ?: ""
         val score = engine.meanConfidence().coerceIn(0, 100)
         return text.trim() to score
     } finally {
