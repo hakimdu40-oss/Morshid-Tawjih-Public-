@@ -77,6 +77,12 @@ fun MorshidApp() {
             }
         }
     }
+    val analysisDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) saveImportedDocument(context, uri, "analysis_results", "وثيقة تحليل النتائج")
+    }
+    val teacherBookingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) saveImportedDocument(context, uri, "teacher_booking", "ملف حجز نقاط الأساتذة")
+    }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) try {
             val graded = records.filter { it.hasAverage }
@@ -178,7 +184,13 @@ fun MorshidApp() {
                     selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
                     selected == "الإعلام المدرسي" -> GuidanceInfoScreen(onBack = { selected = "الرئيسية" })
                     selected == "OCR و OMR" -> ScannerHubScreen(onBack = { selected = "الرئيسية" })
-                    selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
+                    selected != "الرئيسية" -> ModuleScreen(
+                        selected, records.size,
+                        onBack = { selected = "الرئيسية" },
+                        onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) },
+                        onImportAnalysis = { analysisDocumentLauncher.launch(arrayOf("*/*")) },
+                        onImportTeacherBooking = { teacherBookingLauncher.launch(arrayOf("*/*")) }
+                    )
                     else -> {
                         Card(
                             modifier = Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp)),
@@ -523,9 +535,25 @@ private fun GuidanceInfoScreen(onBack: () -> Unit) {
 }
 
 @Composable
-private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit, onImport: () -> Unit = {}) {
+private fun ModuleScreen(
+    title: String,
+    studentCount: Int,
+    onBack: () -> Unit,
+    onImport: () -> Unit = {},
+    onImportAnalysis: () -> Unit = {},
+    onImportTeacherBooking: () -> Unit = {}
+) {
+    if (title == "استيراد الملفات") {
+        ImportCenterScreen(
+            studentCount = studentCount,
+            onBack = onBack,
+            onImportStudents = onImport,
+            onImportAnalysis = onImportAnalysis,
+            onImportTeacherBooking = onImportTeacherBooking
+        )
+        return
+    }
     val details = when (title) {
-        "استيراد الملفات" -> "استيراد قوائم التلاميذ من CSV وExcel، مع قراءة أوراق العمل والتعرّف على عناوين البيانات العربية والفرنسية."
         "المتابعة والتوجيه" -> "بطاقات متابعة قابلة للإضافة والتعديل والحذف، مع توثيق المقابلات والملاحظات والتوصيات محلياً."
         "الإعلام المدرسي" -> "مساحة موارد الإعلام المدرسي والمهني: الشعب، المسارات الدراسية، والتخصصات."
         "التقارير" -> "تقارير إحصائية للنجاح والمعدلات والتوزيع حسب الجنس والإعادة والمستوى والقسم، مع تصدير CSV."
@@ -543,19 +571,115 @@ private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit, o
                 Icon(Icons.Default.Construction, null, tint = Teal, modifier = Modifier.size(38.dp))
                 Text(details, color = Navy, fontSize = 15.sp, lineHeight = 23.sp)
                 Text("عدد التلاميذ المسجلين حالياً: " + studentCount, color = Teal, fontWeight = FontWeight.Bold)
-                if (title == "استيراد الملفات") {
-                    Text("استيراد قائمة التلاميذ من ملفات CSV أو Excel. اختر الملف لإضافته إلى قاعدة التطبيق.", color = Navy, fontSize = 13.sp)
-                    Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("اختيار ملف التلاميذ")
-                    }
-                    Text("يتم منع التكرار حسب الاسم والمستوى والقسم.", color = Color(0xFF526674), fontSize = 12.sp)
-                } else {
-                    Text("هذه الوحدة لم تُفعّل جميع وظائفها بعد. لن تُعرض كخدمة مكتملة قبل تنفيذها واختبارها.", color = Color(0xFF8A5A20), fontSize = 12.sp)
-                }
+                Text("هذه الوحدة لم تُفعّل جميع وظائفها بعد. لن تُعرض كخدمة مكتملة قبل تنفيذها واختبارها.", color = Color(0xFF8A5A20), fontSize = 12.sp)
             }
         }
     }
 }
+
+@Composable
+private fun ImportCenterScreen(
+    studentCount: Int,
+    onBack: () -> Unit,
+    onImportStudents: () -> Unit,
+    onImportAnalysis: () -> Unit,
+    onImportTeacherBooking: () -> Unit
+) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("مركز استيراد الوثائق", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("كل نوع من الملفات له خانة مستقلة", color = Color(0xFF71818D), fontSize = 12.sp)
+            }
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+        ImportActionCard(
+            title = "استيراد التلاميذ",
+            subtitle = "قائمة التلاميذ وبياناتهم من Excel أو CSV",
+            detail = "عدد التلاميذ الحالي: $studentCount",
+            icon = Icons.Default.Groups,
+            colors = listOf(Color(0xFF176B87), Color(0xFF22A6A1)),
+            onClick = onImportStudents
+        )
+        ImportActionCard(
+            title = "استيراد وثيقة تحليل النتائج",
+            subtitle = "خانة مستقلة لوثيقة تحليل النتائج الخاصة بالمؤسسة",
+            detail = "تُحفظ الوثيقة في قسم تحليل النتائج دون خلطها بقائمة التلاميذ.",
+            icon = Icons.Default.Assessment,
+            colors = listOf(Color(0xFF6A4C93), Color(0xFF9B72CF)),
+            onClick = onImportAnalysis
+        )
+        ImportActionCard(
+            title = "استيراد ملف حجز نقاط الأساتذة",
+            subtitle = "خانة مستقلة لملفات حجز النقاط المستلمة من الأساتذة",
+            detail = "يُحفظ الملف في قسم حجز النقاط بشكل منفصل عن الوثائق الأخرى.",
+            icon = Icons.Default.Score,
+            colors = listOf(Color(0xFFB45F06), Color(0xFFE59A32)),
+            onClick = onImportTeacherBooking
+        )
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF2F7)), shape = RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Info, null, tint = Teal)
+                Spacer(Modifier.width(9.dp))
+                Text("الوثيقتان تُحفظان كل واحدة في مجلد مستقل داخل التطبيق. قراءة محتواهما وتحليل بياناتهما آلياً ستكون مرحلة التطوير التالية.", color = Navy, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportActionCard(
+    title: String,
+    subtitle: String,
+    detail: String,
+    icon: ImageVector,
+    colors: List<Color>,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(20.dp)),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(54.dp).clip(RoundedCornerShape(17.dp))
+                    .background(Brush.linearGradient(colors)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = Color.White, modifier = Modifier.size(28.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Navy, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                Text(subtitle, color = Color(0xFF526674), fontSize = 11.sp, lineHeight = 16.sp)
+                Text(detail, color = Teal, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 14.sp)
+            }
+            Icon(Icons.Default.CloudUpload, null, tint = colors.last(), modifier = Modifier.size(23.dp))
+        }
+    }
+}
+
+ 
+private fun saveImportedDocument(context: Context, uri: Uri, folderName: String, label: String) {
+    try {
+        val folder = java.io.File(context.filesDir, "imports/$folderName")
+        if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد الحفظ")
+        val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "$folderName-${System.currentTimeMillis()}"
+        val safeName = displayName.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(100)
+        val target = java.io.File(folder, "${System.currentTimeMillis()}-$safeName")
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: throw IllegalArgumentException("تعذر فتح الملف")
+        Toast.makeText(context, "تم حفظ $label: $displayName", Toast.LENGTH_LONG).show()
+    } catch (e: Exception) {
+        Toast.makeText(context, "تعذر استيراد $label: ${e.message}", Toast.LENGTH_LONG).show()
+    }
+}
+
 
 private fun loadRecords(context: Context): List<StudentRecord> {
     return try {
