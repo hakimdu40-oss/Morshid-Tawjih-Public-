@@ -483,6 +483,45 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 
 
 @Composable
+private fun GuidanceInfoScreen(onBack: () -> Unit) {
+    val topics = listOf(
+        Triple("توجيه تلاميذ الرابعة متوسط", "التعرّف على الجذعين المشتركين للسنة الأولى ثانوي", "جذع مشترك آداب، وجذع مشترك علوم وتكنولوجيا. يساعد المستشار التلميذ على فهم طبيعة الدراسة، ومقارنة ميوله وقدراته ونتائجه، ومناقشة اختياراته مع الولي."),
+        Triple("توجيه تلاميذ الأولى ثانوي", "الانتقال من الجذع المشترك إلى شعب السنة الثانية", "يُحضّر التلميذ لاختيار الشعبة التي تناسب استعداداته ونتائجه وميوله. يجب الرجوع إلى المنشور الوزاري وبطاقة الرغبات المعتمدين للموسم الدراسي الجاري قبل اعتماد أي شروط أو معاملات."),
+        Triple("التحضير للمقابلة الإعلامية", "أسئلة تساعد التلميذ على بناء مشروعه الدراسي", "ما المواد التي أميل إليها؟ ما المواد التي أحقق فيها نتائج جيدة؟ ما طبيعة الدراسة التي تناسبني؟ ما المعلومات التي أحتاجها عن الشعبة وآفاقها؟ ناقش الإجابات دون فرض اختيار مسبق."),
+        Triple("دور الولي", "شراكة الأسرة في الاختيار الدراسي", "يساعد الولي بالإنصات والحوار وتوفير المعلومات، مع احترام رغبات التلميذ وقدراته، والرجوع إلى مستشار التوجيه عند الحاجة.")
+    )
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.School, null, tint = Teal, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("الإعلام المدرسي والتوجيه", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE5F3F2)), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("مكتبة إعلامية أولية", color = Teal, fontWeight = FontWeight.ExtraBold)
+                Text("محتوى توعوي مساعد للمستشار، وليس بديلاً عن المناشير والوثائق الرسمية المحيّنة.", color = Navy, fontSize = 12.sp, lineHeight = 18.sp)
+            }
+        }
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            items(topics) { topic ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(topic.first, color = Navy, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                        Text(topic.second, color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text(topic.third, color = Color(0xFF526674), fontSize = 13.sp, lineHeight = 20.sp)
+                    }
+                }
+            }
+            item {
+                Text("تنبيه مهني: نظام الجذعين المشتركين مستمر في الموسم 2026-2027 وفق التصريحات المنشورة للوزارة. أما الشعب المفتوحة، والمعاملات، وشروط التوجيه فتُراجع في الوثائق الرسمية الخاصة بالموسم والمؤسسة.", color = Color(0xFF8A5A20), fontSize = 11.sp, lineHeight = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit, onImport: () -> Unit = {}) {
     val details = when (title) {
         "استيراد الملفات" -> "استيراد قوائم التلاميذ من CSV وExcel، مع قراءة أوراق العمل والتعرّف على عناوين البيانات العربية والفرنسية."
