@@ -62,7 +62,7 @@ fun FollowUpScreen(onBack: () -> Unit) {
                         student = ""; date = ""; notes = ""; recommendation = ""; kind = "مقابلة فردية"; error = ""
                     }
                 }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("حفظ بطاقة المتابعة")
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "إضافة"); Spacer(Modifier.width(6.dp)); Text("حفظ بطاقة المتابعة")
                 }
             }
         }
