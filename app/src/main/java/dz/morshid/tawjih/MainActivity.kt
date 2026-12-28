@@ -56,7 +56,8 @@ data class TeacherMarkRecord(val studentId:String,val studentName:String,val lev
 fun MorshidApp() {
     var selected by remember { mutableStateOf("الرئيسية") }
     val context = LocalContext.current
-    val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }\n    val teacherMarks = remember { mutableStateListOf<TeacherMarkRecord>().apply { addAll(loadTeacherMarks(context)) } }
+    val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }
+    val teacherMarks = remember { mutableStateListOf<TeacherMarkRecord>().apply { addAll(loadTeacherMarks(context)) } }
     LaunchedEffect(records.toList()) { saveRecords(context, records) }
     val importCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -156,7 +157,8 @@ fun MorshidApp() {
         } catch (e: Exception) { Toast.makeText(context, "ملف النسخة غير صالح: ${e.message}", Toast.LENGTH_LONG).show() }
     }
     val modules = listOf(
-        Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),\n        Module("تحليل نقاط المواد", "متوسطات المواد والنجاح حسب القسم", Icons.Default.Assessment, Color(0xFF5B6DB1)),
+        Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),
+        Module("تحليل نقاط المواد", "متوسطات المواد والنجاح حسب القسم", Icons.Default.Assessment, Color(0xFF5B6DB1)),
         Module("استيراد الملفات", "Excel وملفات حجز النقاط", Icons.Default.FileUpload, Color(0xFF3568B8)),
         Module("المتابعة والتوجيه", "بطاقات متابعة التلاميذ", Icons.Default.AssignmentInd, Color(0xFF8A55A2)),
         Module("الإعلام المدرسي", "معلومات ومسارات التوجيه", Icons.Default.School, Color(0xFFB47724)),
@@ -182,7 +184,8 @@ fun MorshidApp() {
                 Spacer(Modifier.height(14.dp))
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
-                    selected == "تحليل نقاط المواد" -> TeacherMarksScreen(teacherMarks, onBack = { selected = "الرئيسية" })\n                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
+                    selected == "تحليل نقاط المواد" -> TeacherMarksScreen(teacherMarks, onBack = { selected = "الرئيسية" })
+                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
                     selected == "الإعلام المدرسي" -> GuidanceInfoScreen(onBack = { selected = "الرئيسية" })
