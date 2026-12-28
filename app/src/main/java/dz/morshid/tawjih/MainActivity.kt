@@ -834,7 +834,7 @@ private fun parseTeacherBookingExcel(bytes:ByteArray):List<TeacherMarkRecord>{
 private fun parseTeacherBookingCsv(raw:String):List<TeacherMarkRecord>{
  val lines=raw.removePrefix("\uFEFF").lineSequence().filter{it.isNotBlank()}.toList()
  if(lines.isEmpty())return emptyList()
- val delim=listOf(';','\\t',',').maxByOrNull{d->lines.first().count{it==d}}?:';'
+ val delim=listOf(';','\u0009',',').maxByOrNull{d->lines.first().count{it==d}}?:';'
  val rows=lines.map{parseCsvLine(it,delim)}
  val parsed=parseTeacherBookingRows(rows,rows.take(8).flatten().joinToString(" "))
  if(parsed.isEmpty())throw IllegalArgumentException("لم أتعرف على أعمدة ملف CSV")
