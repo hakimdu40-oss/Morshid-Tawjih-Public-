@@ -82,10 +82,34 @@ fun MorshidApp() {
     }
     // Allow selecting many independent workbooks in one operation (100+ files supported).
     val analysisDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) saveImportedDocuments(context, uris, "analysis_results", "وثيقة تحليل النتائج")
+        var totalRead = 0
+        var totalAdded = 0
+        val failures = mutableListOf<String>()
+        uris.forEachIndexed { index, uri ->
+            try {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("تعذر فتح الملف")
+                val raw = decodeImportText(bytes).removePrefix("\uFEFF").trimStart()
+                val excel = bytes.size > 2 && ((bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) || (bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()))
+                val parsed = when { excel -> parseStudentExcel(bytes); raw.startsWith("<") -> parseStudentHtml(raw); else -> parseStudentCsv(raw) }
+                val known = records.map(::studentDuplicateKey).toMutableSet()
+                val fresh = parsed.filter { known.add(studentDuplicateKey(it)) }
+                records.addAll(fresh)
+                totalRead += parsed.size
+                totalAdded += fresh.size
+                val folder = java.io.File(context.filesDir, "imports/analysis_results").apply { mkdirs() }
+                val display = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if(c.moveToFirst()) c.getString(0) else null } ?: "analysis-$index"
+                java.io.File(folder, "${System.currentTimeMillis()}-$index-" + display.replace(Regex("[^\\p{L}\\p{N}._-]"), "_")).writeBytes(bytes)
+            } catch (e: Exception) { failures.add("ملف ${index + 1}: ${e.message ?: "خطأ"}") }
+        }
+        Toast.makeText(context, "قُرئت $totalRead نتيجة، أضيف $totalAdded تلميذ، تعذر تحليل ${failures.size} ملف", Toast.LENGTH_LONG).show()
     }
     val teacherBookingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) { try { val parsed = importTeacherBookingDocuments(context, uris); teacherMarks.addAll(parsed); Toast.makeText(context, "تم تحليل " + parsed.size + " سجل علامة من وثائق الأساتذة", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(context, "تعذر تحليل وثائق الحجز: " + e.message, Toast.LENGTH_LONG).show() } }
+        if (uris.isNotEmpty()) try {
+            importTeacherBookingDocuments(context, uris)
+            teacherMarks.clear()
+            teacherMarks.addAll(loadTeacherMarks(context))
+            Toast.makeText(context, "تم استيراد وتحليل الملفات. السجلات الحالية: ${teacherMarks.size}", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(context, "تعذر تحليل وثائق الحجز: ${e.message}", Toast.LENGTH_LONG).show() }
     }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) try {
@@ -594,7 +618,7 @@ private fun ImportCenterScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("مركز استيراد الوثائق", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Text("استيراد جماعي لأكثر من 100 ملف مع فصل كل نوع", color = Color(0xFF71818D), fontSize = 12.sp)
+                Text("اختر الوثائق ليقرأ التطبيق بياناتها ويضيف النتائج للإحصاءات", color = Color(0xFF71818D), fontSize = 12.sp)
             }
             TextButton(onClick = onBack) { Text("رجوع") }
         }
@@ -609,7 +633,7 @@ private fun ImportCenterScreen(
         ImportActionCard(
             title = "استيراد وثيقة تحليل النتائج",
             subtitle = "خانة مستقلة لوثيقة تحليل النتائج الخاصة بالمؤسسة",
-            detail = "اختر أكثر من 100 ملف دفعة واحدة؛ تُحفظ كلها في قسم تحليل النتائج.",
+            detail = "Excel وCSV وHTML: قراءة أسماء التلاميذ ومعدلاتهم وإضافتها للتحليل مباشرة.",
             icon = Icons.Default.Assessment,
             colors = listOf(Color(0xFF6A4C93), Color(0xFF9B72CF)),
             onClick = onImportAnalysis
@@ -617,7 +641,7 @@ private fun ImportCenterScreen(
         ImportActionCard(
             title = "استيراد ملف حجز نقاط الأساتذة",
             subtitle = "خانة مستقلة لملفات حجز النقاط المستلمة من الأساتذة",
-            detail = "اختر أكثر من 100 ملف دفعة واحدة؛ تُحفظ كلها في قسم حجز النقاط.",
+            detail = "تحليل جداول حجز النقاط واستخراج علامات التلاميذ ومتوسطات المواد.",
             icon = Icons.Default.Score,
             colors = listOf(Color(0xFFB45F06), Color(0xFFE59A32)),
             onClick = onImportTeacherBooking
@@ -626,7 +650,7 @@ private fun ImportCenterScreen(
             Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Info, null, tint = Teal)
                 Spacer(Modifier.width(9.dp))
-                Text("الوثيقتان تُحفظان كل واحدة في مجلد مستقل داخل التطبيق. قراءة محتواهما وتحليل بياناتهما آلياً ستكون مرحلة التطوير التالية.", color = Navy, fontSize = 12.sp, lineHeight = 18.sp)
+                Text("تظهر رسالة بعدد السجلات المقروءة والمضافة. أي ملف لا يتعرف التطبيق على بنيته يظهر ضمن الأخطاء.", color = Navy, fontSize = 12.sp, lineHeight = 18.sp)
             }
         }
     }
