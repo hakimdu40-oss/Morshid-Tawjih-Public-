@@ -144,6 +144,7 @@ fun MorshidApp() {
                     selected == "حول التطبيق" -> AboutScreen()
                     selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
+                    selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
@@ -374,6 +375,53 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReportsScreen(records: List<StudentRecord>, onBack: () -> Unit) {
+    val graded = records.filter { it.hasAverage }
+    val passed = graded.count { it.average >= 10.0 }
+    val average = if (graded.isEmpty()) 0.0 else graded.map { it.average }.average()
+    val boys = records.count { it.gender == "ذكر" }
+    val girls = records.count { it.gender == "أنثى" }
+    val repeats = records.count { it.repeat }
+    val grouped = records.groupBy { it.level + " • " + it.section }.toSortedMap()
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("التقرير الإحصائي", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("رجوع") }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("ملخص قاعدة التلاميذ", color = Teal, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                Text("إجمالي التلاميذ: ${records.size}", color = Navy, fontWeight = FontWeight.Bold)
+                Text("عدد التلاميذ ذوي المعدلات: ${graded.size}", color = Navy)
+                Text("الناجحون (معدل 10/20 فما فوق): $passed", color = Navy)
+                Text("نسبة النجاح: ${if (graded.isEmpty()) "—" else String.format("%.1f%%", passed * 100.0 / graded.size)}", color = Navy)
+                Text("المعدل العام للتلاميذ ذوي العلامات: ${if (graded.isEmpty()) "—" else String.format("%.2f/20", average)}", color = Navy)
+                Divider()
+                Text("التوزيع حسب الجنس", color = Teal, fontWeight = FontWeight.Bold)
+                Text("ذكور: $boys • إناث: $girls • غير محدد: ${records.size - boys - girls}", color = Navy)
+                Text("المعيدون: $repeats • غير المعيدين: ${records.size - repeats}", color = Navy)
+            }
+        }
+        Text("تفصيل حسب المستوى والقسم", color = Navy, fontWeight = FontWeight.ExtraBold)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+            items(grouped.toList()) { (group, students) ->
+                val withMarks = students.filter { it.hasAverage }
+                val success = withMarks.count { it.average >= 10.0 }
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(group, color = Navy, fontWeight = FontWeight.Bold)
+                        Text("التلاميذ: ${students.size} • ذوو المعدلات: ${withMarks.size}", color = Color(0xFF526674), fontSize = 12.sp)
+                        Text(if (withMarks.isEmpty()) "لا توجد علامات للتحليل" else "نجاح: ${String.format("%.1f%%", success * 100.0 / withMarks.size)} • معدل: ${String.format("%.2f/20", withMarks.map { it.average }.average())}", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+        Text("تنبيه: النتائج إحصائية وصفية، ويجب مراجعة مصدر البيانات قبل اعتماد التقرير رسمياً.", color = Color(0xFF8A5A20), fontSize = 11.sp)
     }
 }
 
