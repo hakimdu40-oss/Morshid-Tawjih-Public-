@@ -581,10 +581,12 @@ private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
                     rows.add(emptyList())
                     continue
                 }
-                val first = row.firstCellNum.toInt().coerceAtLeast(0)
-                val last = row.lastCellNum.toInt().coerceAtLeast(first)
-                rows.add((first until last).map { col ->
-                    row.getCell(col)?.let { cell -> formatter.formatCellValue(cell, evaluator).trim() }.orEmpty()
+                val last = row.lastCellNum.toInt().coerceAtLeast(0)
+                // Keep absolute Excel column positions; otherwise rows starting in B/C
+                // shift left and no longer match the header column indexes.
+                rows.add((0 until last).map { col ->
+                    if (col < row.firstCellNum.toInt()) "" else
+                        row.getCell(col)?.let { cell -> formatter.formatCellValue(cell, evaluator).trim() }.orEmpty()
                 })
             }
             result.addAll(parseStudentTable(rows, sheet.sheetName))
