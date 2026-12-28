@@ -81,6 +81,40 @@ fun MorshidApp() {
             }
         }
     }
+    val backupExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+        if (uri != null) try {
+            val backup = JSONObject()
+            val students = JSONArray()
+            records.forEach { s -> students.put(JSONObject().apply {
+                put("name", s.name); put("level", s.level); put("section", s.section)
+                put("gender", s.gender); put("repeat", s.repeat); put("average", s.average); put("hasAverage", s.hasAverage)
+            }) }
+            backup.put("students", students)
+            val followUps = context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE).getString("follow_ups", "[]") ?: "[]"
+            backup.put("follow_ups", JSONArray(followUps))
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(backup.toString(2)) }
+            Toast.makeText(context, "تم إنشاء النسخة الاحتياطية", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(context, "تعذر إنشاء النسخة: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
+    val backupImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) try {
+            val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "{}"
+            val backup = JSONObject(raw)
+            val students = backup.optJSONArray("students") ?: JSONArray()
+            val restored = buildList {
+                for (i in 0 until students.length()) {
+                    val item = students.getJSONObject(i)
+                    add(StudentRecord(item.optString("name"), item.optString("level"), item.optString("section"),
+                        item.optString("gender", "غير محدد"), item.optBoolean("repeat", false),
+                        item.optDouble("average", 0.0), item.optBoolean("hasAverage", false)))
+                }
+            }
+            records.clear(); records.addAll(restored)
+            val followUps = backup.optJSONArray("follow_ups") ?: JSONArray()
+            context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE).edit().putString("follow_ups", followUps.toString()).apply()
+            Toast.makeText(context, "تم استرجاع ${restored.size} تلميذاً والنسخة الاحتياطية", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) { Toast.makeText(context, "ملف النسخة غير صالح: ${e.message}", Toast.LENGTH_LONG).show() }
+    }
     val modules = listOf(
         Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),
         Module("استيراد الملفات", "Excel وملفات حجز النقاط", Icons.Default.FileUpload, Color(0xFF3568B8)),
@@ -108,7 +142,7 @@ fun MorshidApp() {
                 Spacer(Modifier.height(14.dp))
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
-                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
+                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
@@ -209,7 +243,7 @@ private fun AboutScreen() {
 }
 
 @Composable
-private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onImport: () -> Unit, onExport: () -> Unit) {
+private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onImport: () -> Unit, onExport: () -> Unit, onBackupExport: () -> Unit, onBackupImport: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var level by remember { mutableStateOf("الأولى ثانوي") }
     var section by remember { mutableStateOf("") }
@@ -234,6 +268,10 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             OutlinedButton(onClick = onExport, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.FileDownload, null); Spacer(Modifier.width(5.dp)); Text("تصدير CSV")
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onBackupExport, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Backup, null); Spacer(Modifier.width(5.dp)); Text("نسخ احتياطي") }
+            OutlinedButton(onClick = onBackupImport, modifier = Modifier.weight(1f)) { Icon(Icons.Default.Restore, null); Spacer(Modifier.width(5.dp)); Text("استرجاع نسخة") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard("عدد التلاميذ", records.size.toString(), Modifier.weight(1f))
