@@ -67,7 +67,7 @@ fun FollowUpScreen(onBack: () -> Unit) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.EventNote, tint = Color(0xFF087E8B), modifier = Modifier.size(20.dp))
+            Icon(imageVector = Icons.Default.EventNote, contentDescription = "سجل المتابعات", tint = Color(0xFF087E8B), modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
             Text("سجل المتابعات (${entries.size})", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold)
         }
