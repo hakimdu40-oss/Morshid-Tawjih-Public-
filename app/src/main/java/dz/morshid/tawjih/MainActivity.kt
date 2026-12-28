@@ -61,7 +61,13 @@ fun MorshidApp() {
             try {
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: byteArrayOf()
                 val isExcel = bytes.size > 2 && ((bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) || (bytes[0] == 0xD0.toByte() && bytes[1] == 0xCF.toByte()))
-                val imported = if (isExcel) parseStudentExcel(bytes) else parseStudentCsv(bytes.toString(Charsets.UTF_8))
+                val textContent = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trimStart()
+                val isHtml = textContent.startsWith("<") && (textContent.contains("<table", ignoreCase = true) || textContent.contains("<html", ignoreCase = true) || textContent.contains("<!doctype", ignoreCase = true))
+                val imported = when {
+                    isExcel -> parseStudentExcel(bytes)
+                    isHtml -> parseStudentHtml(textContent)
+                    else -> parseStudentCsv(bytes.toString(Charsets.UTF_8))
+                }
                 val known = records.map { it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase() }.toMutableSet()
                 val fresh = imported.filter { known.add(it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase()) }
                 records.addAll(fresh)
@@ -542,6 +548,24 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
 
 
 
+private fun parseStudentHtml(html: String): List<StudentRecord> {
+    val document = org.jsoup.Jsoup.parse(html)
+    val result = mutableListOf<StudentRecord>()
+    document.select("table").forEachIndexed { index, table ->
+        val rows = table.select("tr").map { tr ->
+            tr.select("th, td").map { cell -> cell.text().trim() }
+        }.filter { it.isNotEmpty() }
+        if (rows.isNotEmpty()) {
+            try {
+                result.addAll(parseStudentTable(rows, "HTML-" + (index + 1)))
+            } catch (_: IllegalArgumentException) {
+                // Ignore page-layout tables; continue to the next data table.
+            }
+        }
+    }
+    if (result.isEmpty()) throw IllegalArgumentException("لم أجد جدول تلاميذ داخل ملف HTML المحفوظ من منصة النتائج")
+    return result
+}
 private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
     val result = mutableListOf<StudentRecord>()
     val input = java.io.ByteArrayInputStream(bytes)
