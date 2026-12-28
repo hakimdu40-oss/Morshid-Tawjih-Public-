@@ -61,8 +61,10 @@ fun MorshidApp() {
             try {
                 val csv = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 val imported = parseStudentCsv(csv)
-                records.addAll(imported)
-                Toast.makeText(context, "تم استيراد ${imported.size} سجل", Toast.LENGTH_LONG).show()
+                val known = records.map { it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase() }.toMutableSet()
+                val fresh = imported.filter { known.add(it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase()) }
+                records.addAll(fresh)
+                Toast.makeText(context, "قراءة ${imported.size} • إضافة ${fresh.size} • مكرر ${imported.size - fresh.size}", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Toast.makeText(context, "تعذر قراءة الملف: ${e.message}", Toast.LENGTH_LONG).show()
             }
@@ -105,7 +107,7 @@ fun MorshidApp() {
                 Spacer(Modifier.height(14.dp))
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
-                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
+                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size) { selected = "الرئيسية" }
                     else -> {
                         Card(
@@ -352,7 +354,15 @@ private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit) {
                 Icon(Icons.Default.Construction, null, tint = Teal, modifier = Modifier.size(38.dp))
                 Text(details, color = Navy, fontSize = 15.sp, lineHeight = 23.sp)
                 Text("عدد التلاميذ المسجلين حالياً: " + studentCount, color = Teal, fontWeight = FontWeight.Bold)
-                Text("هذه الوحدة لم تُفعّل جميع وظائفها بعد. لن تُعرض كخدمة مكتملة قبل تنفيذها واختبارها.", color = Color(0xFF8A5A20), fontSize = 12.sp)
+                if (title == "استيراد الملفات") {
+                    Text("استيراد قائمة التلاميذ من ملفات CSV أو Excel. اختر الملف لإضافته إلى قاعدة التطبيق.", color = Navy, fontSize = 13.sp)
+                    Button(onClick = onImport, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.FileUpload, null); Spacer(Modifier.width(8.dp)); Text("اختيار ملف التلاميذ")
+                    }
+                    Text("يتم منع التكرار حسب الاسم والمستوى والقسم.", color = Color(0xFF526674), fontSize = 12.sp)
+                } else {
+                    Text("هذه الوحدة لم تُفعّل جميع وظائفها بعد. لن تُعرض كخدمة مكتملة قبل تنفيذها واختبارها.", color = Color(0xFF8A5A20), fontSize = 12.sp)
+                }
             }
         }
     }
