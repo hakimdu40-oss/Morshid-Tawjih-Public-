@@ -109,6 +109,7 @@ fun MorshidApp() {
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
                     selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
+                    selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
@@ -202,7 +203,7 @@ private fun AboutScreen() {
             Spacer(Modifier.height(8.dp))
             Text("تطبيق مساعد لمستشاري التوجيه والإرشاد المدرسي والمهني في الجزائر.", fontSize = 16.sp)
             Spacer(Modifier.height(12.dp))
-            Text("الإصدار 0.2.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
+            Text("الإصدار 0.4.0 — تطوير مستمر", color = Teal, fontWeight = FontWeight.Bold)
         }
     }
 }
