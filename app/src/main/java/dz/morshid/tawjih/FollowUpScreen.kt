@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +34,12 @@ fun FollowUpScreen(onBack: () -> Unit) {
     var notes by remember { mutableStateOf("") }
     var recommendation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var editingEntry by remember { mutableStateOf<FollowUpEntry?>(null) }
+    var editStudent by remember { mutableStateOf("") }
+    var editDate by remember { mutableStateOf("") }
+    var editKind by remember { mutableStateOf("مقابلة فردية") }
+    var editNotes by remember { mutableStateOf("") }
+    var editRecommendation by remember { mutableStateOf("") }
 
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -83,14 +90,55 @@ fun FollowUpScreen(onBack: () -> Unit) {
                                 Text("الملاحظات: ${entry.notes}", color = Color(0xFF526674), fontSize = 12.sp)
                                 if (entry.recommendation.isNotBlank()) Text("التوصيات: ${entry.recommendation}", color = Color(0xFF526674), fontSize = 12.sp)
                             }
-                            IconButton(onClick = { entries.remove(entry); saveFollowUps(context, entries) }) {
-                                Icon(Icons.Default.DeleteOutline, "حذف البطاقة", tint = Color(0xFFB34D5A))
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                IconButton(onClick = {
+                                    editingEntry = entry
+                                    editStudent = entry.student
+                                    editDate = entry.date
+                                    editKind = entry.kind
+                                    editNotes = entry.notes
+                                    editRecommendation = entry.recommendation
+                                }) { Icon(Icons.Default.Edit, "تعديل البطاقة", tint = Color(0xFF087E8B)) }
+                                IconButton(onClick = { entries.remove(entry); saveFollowUps(context, entries) }) {
+                                    Icon(Icons.Default.DeleteOutline, "حذف البطاقة", tint = Color(0xFFB34D5A))
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+    editingEntry?.let { original ->
+        AlertDialog(
+            onDismissRequest = { editingEntry = null },
+            title = { Text("تعديل بطاقة المتابعة", fontWeight = FontWeight.ExtraBold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OutlinedTextField(editStudent, { editStudent = it }, label = { Text("اسم التلميذ") }, singleLine = true)
+                    OutlinedTextField(editDate, { editDate = it }, label = { Text("التاريخ") }, singleLine = true)
+                    Text("نوع المتابعة", color = Color(0xFF526674), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("مقابلة فردية", "اتصال بالولي", "متابعة دراسية").forEach { option ->
+                            FilterChip(selected = editKind == option, onClick = { editKind = option }, label = { Text(option, fontSize = 9.sp) })
+                        }
+                    }
+                    OutlinedTextField(editNotes, { editNotes = it }, label = { Text("الملاحظات") }, minLines = 2)
+                    OutlinedTextField(editRecommendation, { editRecommendation = it }, label = { Text("التوصيات والإجراءات") }, minLines = 2)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (editStudent.isNotBlank() && editDate.isNotBlank() && editNotes.isNotBlank()) {
+                        val index = entries.indexOf(original)
+                        if (index >= 0) entries[index] = FollowUpEntry(editStudent.trim(), editDate.trim(), editKind, editNotes.trim(), editRecommendation.trim())
+                        saveFollowUps(context, entries)
+                        editingEntry = null
+                    }
+                }) { Text("حفظ التعديل") }
+            },
+            dismissButton = { TextButton(onClick = { editingEntry = null }) { Text("إلغاء") } }
+        )
     }
 }
 
