@@ -285,7 +285,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                     val graded = value.filter { it.hasAverage }
                     val success = graded.count { it.average >= 10.0 }
                     val pct = if (graded.isEmpty()) 0 else success * 100 / graded.size
-                    Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
+                    Text(if (graded.isEmpty()) key + ": " + value.size + " تلميذ • لا توجد علامات" else key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                 }
                 val sections = records.groupBy { it.section }.toSortedMap()
                 if (sections.isNotEmpty()) {
@@ -294,7 +294,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                         val graded = value.filter { it.hasAverage }
                         val success = graded.count { it.average >= 10.0 }
                         val pct = if (graded.isEmpty()) 0 else success * 100 / graded.size
-                        Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
+                        Text(if (graded.isEmpty()) key + ": " + value.size + " تلميذ • لا توجد علامات" else key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                     }
                 }
                 val detailedGroups = records.groupBy { "${it.level} | ${it.section} | ${it.gender} | ${if (it.repeat) "معيد" else "غير معيد"}" }.toSortedMap()
@@ -307,7 +307,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                         val pct = if (graded.isEmpty()) 0.0 else success * 100.0 / graded.size
                         val avg = graded.map { it.average }.average()
                         Text(
-                            "$key: ${value.size} • نجاح ${String.format("%.1f", pct)}% • معدل ${String.format("%.2f", avg)}/20",
+                            if (graded.isEmpty()) "$key: ${value.size} • لا توجد علامات" else "$key: ${value.size} • نجاح ${String.format("%.1f", pct)}% • معدل ${String.format("%.2f", avg)}/20",
                             color = Color(0xFF526674), fontSize = 11.sp
                         )
                     }
