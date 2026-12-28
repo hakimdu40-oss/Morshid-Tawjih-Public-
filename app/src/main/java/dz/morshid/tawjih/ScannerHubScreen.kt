@@ -33,6 +33,8 @@ import java.io.FileOutputStream
 fun ScannerHubScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var showOmr by remember { mutableStateOf(false) }
+    if (showOmr) { OmrScannerScreen(onBack = { showOmr = false }); return }
     var extractedText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("اختر صورة لوثيقة واضحة لبدء القراءة.") }
     var confidence by remember { mutableIntStateOf(-1) }
@@ -122,10 +124,10 @@ fun ScannerHubScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E5))) {
+        Card(onClick = { showOmr = true }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E5))) {
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ماسح OMR — قيد التجهيز", color = Color(0xFF8A5A20), fontWeight = FontWeight.ExtraBold)
-                Text("سيُخصص لورقة إجابة معيارية بعلامات تثبيت وفقاعات اختيار، مع مفتاح تصحيح ونتيجة قابلة للمراجعة. لا تعتمد على قراءة OMR قبل اعتماد النموذج واختباره.", color = Color(0xFF75552E), fontSize = 11.sp, lineHeight = 17.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) { Text("ماسح OMR", color = Color(0xFF8A5A20), fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f)); Icon(Icons.Default.ArrowForward, null, tint = Color(0xFF8A5A20)) }
+                Text("افتح ماسح الاستمارات لإنشاء ورقة إجابة معيارية وقراءة الفقاعات مع تصحيح منظور الصورة.", color = Color(0xFF75552E), fontSize = 11.sp, lineHeight = 17.sp)
             }
         }
     }
