@@ -255,8 +255,19 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             if (name.isBlank() || section.isBlank() || mark == null || mark !in 0.0..20.0) {
                 error = "أدخل الاسم والقسم ومعدلاً صحيحاً بين 0 و20."
             } else {
-                (records as? androidx.compose.runtime.snapshots.SnapshotStateList<StudentRecord>)?.add(StudentRecord(name.trim(), level.trim(), section.trim(), gender, repeat, mark))
-                name = ""; section = ""; average = ""; repeat = false; error = ""
+                val duplicate = records.any {
+                    it.name.trim().equals(name.trim(), ignoreCase = true) &&
+                    it.level.trim().equals(level.trim(), ignoreCase = true) &&
+                    it.section.trim().equals(section.trim(), ignoreCase = true)
+                }
+                if (duplicate) {
+                    error = "هذا التلميذ مسجل مسبقاً في المستوى والقسم نفسيهما."
+                } else {
+                    (records as? androidx.compose.runtime.snapshots.SnapshotStateList<StudentRecord>)?.add(
+                        StudentRecord(name.trim(), level.trim(), section.trim(), gender, repeat, mark)
+                    )
+                    name = ""; section = ""; average = ""; repeat = false; error = ""
+                }
             }
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("إضافة النتيجة") }
         Spacer(Modifier.height(8.dp))
