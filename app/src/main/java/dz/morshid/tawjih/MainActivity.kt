@@ -473,13 +473,13 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val rows = lines.map { parseCsvLine(it, delimiter) }
     val header = rows.first().map(::normalizeImportHeader)
     fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
-    val nameCol = column("الاسم", "اللقب والاسم", "اسم التلميذ", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
+    val nameCol = column("الاسم", "الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
     if (nameCol < 0) throw IllegalArgumentException("لم أتعرف على عمود الاسم في الملف")
-    val levelCol = column("المستوى", "niveau", "level", "annee")
-    val sectionCol = column("الشعبة", "القسم", "section", "classe", "groupe", "filiere")
-    val genderCol = column("الجنس", "sexe", "genre", "gender")
-    val repeatCol = column("الإعادة", "معيد", "redoublant", "redoublement", "repeat")
-    val averageCol = column("المعدل", "moyenne", "average")
+    val levelCol = column("المستوى", "السنة الدراسية", "niveau", "level", "annee")
+    val sectionCol = column("الشعبة", "القسم", "الفوج", "الشعبة والقسم", "section", "classe", "groupe", "filiere")
+    val genderCol = column("الجنس", "نوع الجنس", "sexe", "genre", "gender")
+    val repeatCol = column("الإعادة", "حالة الإعادة", "معيد", "redoublant", "redoublement", "repeat")
+    val averageCol = column("المعدل", "المعدل العام", "معدل الفصل", "معدل الثلاثي", "moyenne", "average")
     return rows.drop(1).mapNotNull { cells ->
         fun value(index: Int) = if (index in cells.indices) cells[index].trim() else ""
         val name = value(nameCol)
@@ -488,7 +488,7 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
         val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
         val average = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 } ?: 0.0
         StudentRecord(name, value(levelCol).ifBlank { "غير محدد" }, value(sectionCol).ifBlank { "غير محدد" },
-            if (gender.contains("انث") || gender == "f" || gender == "feminin") "أنثى" else "ذكر", repeat, average)
+            if (gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille") "أنثى" else "ذكر", repeat, average)
     }
 }
 
