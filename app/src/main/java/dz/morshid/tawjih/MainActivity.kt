@@ -176,6 +176,7 @@ fun MorshidApp() {
                     selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
+                    selected == "الإعلام المدرسي" -> GuidanceInfoScreen(onBack = { selected = "الرئيسية" })
                     selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
