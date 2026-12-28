@@ -611,7 +611,7 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
     if (rows.isEmpty()) return emptyList()
     fun normalizedRow(row: List<String>) = row.map(::normalizeImportHeader)
     fun isNameHeader(header: List<String>): Boolean {
-        val full = header.any { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
+        val full = header.any { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
         val surname = header.any { it in listOf("اللقب", "nom", "nomfamille", "surname", "lastname").map(::normalizeImportHeader) }
         val first = header.any { it in listOf("الاسم", "prenom", "firstname", "givenname").map(::normalizeImportHeader) }
         return full || (surname && first)
@@ -625,10 +625,10 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
             h == n || (n.length > 3 && h.contains(n))
         }
     }
-    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
+    val fullNameCol = header.indexOfFirst { it in listOf("الاسم واللقب", "اللقب والاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname").map(::normalizeImportHeader) }
     val surnameCol = column("اللقب", "nom", "nomfamille", "surname", "lastname")
     val firstNameCol = column("الاسم", "prenom", "firstname", "givenname")
-    val nameCol = if (fullNameCol >= 0) fullNameCol else if (surnameCol >= 0 && firstNameCol >= 0) -1 else column("الاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
+    val nameCol = if (fullNameCol >= 0) fullNameCol else if (surnameCol >= 0 && firstNameCol >= 0) -1 else column("الاسم", "اسم التلميذ", "الاسم الكامل", "nomprenom", "nometprenom", "nomdeleve", "fullname", "studentname", "nom")
     if (nameCol < 0 && !(surnameCol >= 0 && firstNameCol >= 0)) {
         throw IllegalArgumentException("لم أتعرف على عمود الاسم في الورقة: $sourceName")
     }
