@@ -109,7 +109,7 @@ fun MorshidApp() {
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
                     selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") })
-                    selected != "الرئيسية" -> ModuleScreen(selected, records.size) { selected = "الرئيسية" }
+                    selected != "الرئيسية" -> ModuleScreen(selected, records.size, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("*/*")) })
                     else -> {
                         Card(
                             modifier = Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(26.dp)),
@@ -473,7 +473,7 @@ private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val rows = lines.map { parseCsvLine(it, delimiter) }
     val header = rows.first().map(::normalizeImportHeader)
     fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
-    val nameCol = column("الاسم", "اللقب والاسم", "اسم التلميذ", "nomprenom", "fullname", "studentname", "nom")
+    val nameCol = column("الاسم", "اللقب والاسم", "اسم التلميذ", "nomprenom", "nometprenom", "fullname", "studentname", "nom")
     if (nameCol < 0) throw IllegalArgumentException("لم أتعرف على عمود الاسم في الملف")
     val levelCol = column("المستوى", "niveau", "level", "annee")
     val sectionCol = column("الشعبة", "القسم", "section", "classe", "groupe", "filiere")
