@@ -77,11 +77,12 @@ fun MorshidApp() {
             }
         }
     }
-    val analysisDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) saveImportedDocument(context, uri, "analysis_results", "وثيقة تحليل النتائج")
+    // Allow selecting many independent workbooks in one operation (100+ files supported).
+    val analysisDocumentLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) saveImportedDocuments(context, uris, "analysis_results", "وثيقة تحليل النتائج")
     }
-    val teacherBookingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) saveImportedDocument(context, uri, "teacher_booking", "ملف حجز نقاط الأساتذة")
+    val teacherBookingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) saveImportedDocuments(context, uris, "teacher_booking", "ملف حجز نقاط الأساتذة")
     }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) try {
@@ -662,22 +663,33 @@ private fun ImportActionCard(
 }
 
  
-private fun saveImportedDocument(context: Context, uri: Uri, folderName: String, label: String) {
-    try {
-        val folder = java.io.File(context.filesDir, "imports/$folderName")
-        if (!folder.exists() && !folder.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد الحفظ")
-        val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: "$folderName-${System.currentTimeMillis()}"
-        val safeName = displayName.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(100)
-        val target = java.io.File(folder, "${System.currentTimeMillis()}-$safeName")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: throw IllegalArgumentException("تعذر فتح الملف")
-        Toast.makeText(context, "تم حفظ $label: $displayName", Toast.LENGTH_LONG).show()
-    } catch (e: Exception) {
-        Toast.makeText(context, "تعذر استيراد $label: ${e.message}", Toast.LENGTH_LONG).show()
+private fun saveImportedDocuments(context: Context, uris: List<Uri>, folderName: String, label: String) {
+    val folder = java.io.File(context.filesDir, "imports/$folderName")
+    if (!folder.exists() && !folder.mkdirs()) {
+        Toast.makeText(context, "تعذر إنشاء مجلد حفظ $label", Toast.LENGTH_LONG).show()
+        return
     }
+    var saved = 0
+    val failures = mutableListOf<String>()
+    uris.forEachIndexed { index, uri ->
+        try {
+            val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: "$folderName-${System.currentTimeMillis()}-$index"
+            val safeName = displayName.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(100)
+            val target = java.io.File(folder, "${System.currentTimeMillis()}-$index-$safeName")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalArgumentException("تعذر فتح الملف")
+            if (target.length() == 0L) throw IllegalArgumentException("الملف فارغ")
+            saved++
+        } catch (e: Exception) {
+            failures.add("ملف ${index + 1}: ${e.message ?: "خطأ غير معروف"}")
+        }
+    }
+    val message = "تم حفظ $saved من ${uris.size} ملفاً في قسم $label" +
+        if (failures.isEmpty()) "" else "\nتعذر حفظ: ${failures.size}"
+    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }
 
 
