@@ -811,7 +811,7 @@ private fun parseTeacherBookingHtml(html:String):List<TeacherMarkRecord>{
   out.addAll(parseTeacherBookingRows(rows,context))
  }
  if(out.isEmpty())throw IllegalArgumentException("لم أتعرف على جدول حجز النقاط. تحقق من وجود أعمدة الاسم ومعدل المادة أو العلامات.")
- out
+ return out
 }
 private fun parseTeacherBookingExcel(bytes:ByteArray):List<TeacherMarkRecord>{
  val out=mutableListOf<TeacherMarkRecord>()
@@ -829,7 +829,7 @@ private fun parseTeacherBookingExcel(bytes:ByteArray):List<TeacherMarkRecord>{
   }
  }
  if(out.isEmpty())throw IllegalArgumentException("لم أعثر على جدول علامات داخل أوراق Excel")
- out
+ return out
 }
 private fun parseTeacherBookingCsv(raw:String):List<TeacherMarkRecord>{
  val lines=raw.removePrefix("\uFEFF").lineSequence().filter{it.isNotBlank()}.toList()
