@@ -297,6 +297,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
     var gender by remember { mutableStateOf("ذكر") }
     var repeat by remember { mutableStateOf(false) }
     var average by remember { mutableStateOf("") }
+    var birthDate by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     val recordsWithAverage = records.filter { it.hasAverage }
@@ -343,6 +344,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             FilterChip(selected = gender == "أنثى", onClick = { gender = "أنثى" }, label = { Text("أنثى") })
             FilterChip(selected = repeat, onClick = { repeat = !repeat }, label = { Text(if (repeat) "معيد" else "غير معيد") })
         }
+        OutlinedTextField(birthDate, { birthDate = it }, label = { Text("تاريخ الميلاد (يوم/شهر/سنة) — مهم لتمييز المتشابهين") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         OutlinedTextField(average, { average = it }, label = { Text("المعدل من 20") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
         Button(onClick = {
@@ -350,15 +352,15 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             if (name.isBlank() || section.isBlank() || mark == null || mark !in 0.0..20.0) {
                 error = "أدخل الاسم والقسم ومعدلاً صحيحاً بين 0 و20."
             } else {
-                val candidate = candidate
+                val candidate = StudentRecord(name.trim(), level.trim(), section.trim(), gender, repeat, mark, birthDate = normalizeBirthDate(birthDate))
                 val duplicate = records.any { studentDuplicateKey(it) == studentDuplicateKey(candidate) }
                 if (duplicate) {
-                    error = "هذا التلميذ مسجل مسبقاً في المستوى والقسم نفسيهما."
+                    error = "هذا السجل مطابق للاسم وتاريخ الميلاد (أو الاسم والمستوى والقسم عند غياب التاريخ)."
                 } else {
                     (records as? androidx.compose.runtime.snapshots.SnapshotStateList<StudentRecord>)?.add(
-                        StudentRecord(name.trim(), level.trim(), section.trim(), gender, repeat, mark)
+                        candidate
                     )
-                    name = ""; section = ""; average = ""; repeat = false; error = ""
+                    name = ""; section = ""; average = ""; birthDate = ""; repeat = false; error = ""
                 }
             }
         }, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("إضافة النتيجة") }
