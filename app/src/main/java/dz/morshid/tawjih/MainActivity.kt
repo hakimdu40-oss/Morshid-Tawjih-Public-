@@ -335,7 +335,7 @@ private fun StatCard(label: String, value: String, modifier: Modifier = Modifier
 
 
 @Composable
-private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit) {
+private fun ModuleScreen(title: String, studentCount: Int, onBack: () -> Unit, onImport: () -> Unit = {}) {
     val details = when (title) {
         "استيراد الملفات" -> "يمكن تجهيز ملفات النتائج للاستيراد. الاستيراد المباشر لملفات Excel وملفات حجز النقاط قيد الإنجاز."
         "المتابعة والتوجيه" -> "مساحة مخصصة لبطاقات المتابعة الفردية، المقابلات، الملاحظات، وقرارات التوجيه."
