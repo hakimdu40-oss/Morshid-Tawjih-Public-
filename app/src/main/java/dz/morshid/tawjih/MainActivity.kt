@@ -577,8 +577,8 @@ private fun decodeImportText(bytes: ByteArray): String {
             .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
     } catch (_: Exception) { null }
     if (utf8 != null) return utf8
-    val hasArabicByteRange = bytes.any { (it.toInt() and 0xFF) in 0x80..0x9F }
-    val legacyCharset = if (hasArabicByteRange) "windows-1256" else "windows-1252"
+    val arabicLikelyBytes = bytes.count { (it.toInt() and 0xFF) in 0xC1..0xFA }
+    val legacyCharset = if (arabicLikelyBytes >= 3) "windows-1256" else "windows-1252"
     return try {
         String(bytes, java.nio.charset.Charset.forName(legacyCharset))
     } catch (_: Exception) {
