@@ -461,27 +461,38 @@ private fun parseStudentXlsx(bytes: ByteArray): List<StudentRecord> {
     return parseStudentCsv(rows.joinToString("\n") { row -> row.joinToString(";") { "\"" + it.replace("\"", "\"\"") + "\"" } })
 }
 
-/* CSV format: name;level;section;gender;repeat;average */
+/* Import headers in Arabic or French; average is optional for digitized student rosters. */
+private fun normalizeImportHeader(value: String): String = value.trim().lowercase()
+    .replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
+    .replace(Regex("[^\\p{L}\\p{N}]"), "")
+
 private fun parseStudentCsv(raw: String): List<StudentRecord> {
     val lines = raw.removePrefix("\uFEFF").lineSequence().filter { it.isNotBlank() }.toList()
     if (lines.isEmpty()) return emptyList()
-    return lines.drop(if (lines.first().contains("الاسم") || lines.first().contains("name", true)) 1 else 0).mapNotNull { line ->
-        val cells = parseCsvLine(line)
-        if (cells.size < 6) return@mapNotNull null
-        val mark = cells[5].trim().replace(',', '.').toDoubleOrNull() ?: return@mapNotNull null
-        if (mark !in 0.0..20.0 || cells[0].isBlank()) return@mapNotNull null
-        StudentRecord(
-            name = cells[0].trim(),
-            level = cells[1].trim(),
-            section = cells[2].trim(),
-            gender = if (cells[3].trim() == "أنثى") "أنثى" else "ذكر",
-            repeat = cells[4].trim().lowercase() in listOf("true", "1", "نعم", "معيد"),
-            average = mark
-        )
+    val delimiter = listOf(';', ',', '\\t').maxByOrNull { d -> lines.first().count { it == d } } ?: ';'
+    val rows = lines.map { parseCsvLine(it, delimiter) }
+    val header = rows.first().map(::normalizeImportHeader)
+    fun column(vararg names: String): Int = header.indexOfFirst { h -> names.any { h == normalizeImportHeader(it) || (normalizeImportHeader(it).length > 3 && h.contains(normalizeImportHeader(it))) } }
+    val nameCol = column("الاسم", "اللقب والاسم", "اسم التلميذ", "nomprenom", "fullname", "studentname", "nom")
+    if (nameCol < 0) throw IllegalArgumentException("لم أتعرف على عمود الاسم في الملف")
+    val levelCol = column("المستوى", "niveau", "level", "annee")
+    val sectionCol = column("الشعبة", "القسم", "section", "classe", "groupe", "filiere")
+    val genderCol = column("الجنس", "sexe", "genre", "gender")
+    val repeatCol = column("الإعادة", "معيد", "redoublant", "redoublement", "repeat")
+    val averageCol = column("المعدل", "moyenne", "average")
+    return rows.drop(1).mapNotNull { cells ->
+        fun value(index: Int) = if (index in cells.indices) cells[index].trim() else ""
+        val name = value(nameCol)
+        if (name.isBlank()) return@mapNotNull null
+        val gender = normalizeImportHeader(value(genderCol))
+        val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
+        val average = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 } ?: 0.0
+        StudentRecord(name, value(levelCol).ifBlank { "غير محدد" }, value(sectionCol).ifBlank { "غير محدد" },
+            if (gender.contains("انث") || gender == "f" || gender == "feminin") "أنثى" else "ذكر", repeat, average)
     }
 }
 
-private fun parseCsvLine(line: String): List<String> {
+private fun parseCsvLine(line: String, delimiter: Char = ';'): List<String> {
     val result = mutableListOf<String>()
     val cell = StringBuilder()
     var quoted = false
@@ -491,7 +502,7 @@ private fun parseCsvLine(line: String): List<String> {
         when {
             ch == '"' && quoted && i + 1 < line.length && line[i + 1] == '"' -> { cell.append('"'); i++ }
             ch == '"' -> quoted = !quoted
-            ch == ';' && !quoted -> { result.add(cell.toString()); cell.setLength(0) }
+            ch == delimiter && !quoted -> { result.add(cell.toString()); cell.setLength(0) }
             else -> cell.append(ch)
         }
         i++
