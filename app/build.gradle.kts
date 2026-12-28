@@ -60,5 +60,6 @@ dependencies {
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation("org.opencv:opencv:4.12.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
