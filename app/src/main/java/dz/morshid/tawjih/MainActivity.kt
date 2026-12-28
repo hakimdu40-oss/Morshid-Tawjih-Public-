@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Module(val title: String, val subtitle: String, val icon: ImageVector, val color: Color)
-data class StudentRecord(val name: String, val level: String, val section: String, val gender: String, val repeat: Boolean, val average: Double)
+data class StudentRecord(val name: String, val level: String, val section: String, val gender: String, val repeat: Boolean, val average: Double, val hasAverage: Boolean = true)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -218,8 +218,9 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
     var average by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
-    val passed = records.count { it.average >= 10.0 }
-    val rate = if (records.isEmpty()) 0.0 else passed * 100.0 / records.size
+    val recordsWithAverage = records.filter { it.hasAverage }
+    val passed = recordsWithAverage.count { it.average >= 10.0 }
+    val rate = if (recordsWithAverage.isEmpty()) 0.0 else passed * 100.0 / recordsWithAverage.size
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("تحليل النتائج", color = Navy, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
@@ -281,16 +282,18 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                 Text("حسب الجنس: ذكور " + (byGender["ذكر"] ?: 0) + " • إناث " + (byGender["أنثى"] ?: 0), color = Navy, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text("المعيدون: " + repeatCount + " • غير المعيدين: " + (records.size - repeatCount), color = Navy, fontSize = 12.sp)
                 levels.forEach { (key, value) ->
-                    val success = value.count { it.average >= 10.0 }
-                    val pct = if (value.isEmpty()) 0 else success * 100 / value.size
+                    val graded = value.filter { it.hasAverage }
+                    val success = graded.count { it.average >= 10.0 }
+                    val pct = if (graded.isEmpty()) 0 else success * 100 / graded.size
                     Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                 }
                 val sections = records.groupBy { it.section }.toSortedMap()
                 if (sections.isNotEmpty()) {
                     Text("حسب الشعبة / القسم", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     sections.forEach { (key, value) ->
-                        val success = value.count { it.average >= 10.0 }
-                        val pct = success * 100 / value.size
+                        val graded = value.filter { it.hasAverage }
+                        val success = graded.count { it.average >= 10.0 }
+                        val pct = if (graded.isEmpty()) 0 else success * 100 / graded.size
                         Text(key + ": " + value.size + " تلميذ • نجاح " + pct + "%", color = Color(0xFF526674), fontSize = 12.sp)
                     }
                 }
@@ -299,9 +302,10 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                     Spacer(Modifier.height(5.dp))
                     Text("تحليل مفصل حسب المستوى والشعبة والجنس والإعادة", color = Teal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     detailedGroups.forEach { (key, value) ->
-                        val success = value.count { it.average >= 10.0 }
-                        val pct = success * 100.0 / value.size
-                        val avg = value.map { it.average }.average()
+                        val graded = value.filter { it.hasAverage }
+                        val success = graded.count { it.average >= 10.0 }
+                        val pct = if (graded.isEmpty()) 0.0 else success * 100.0 / graded.size
+                        val avg = graded.map { it.average }.average()
                         Text(
                             "$key: ${value.size} • نجاح ${String.format("%.1f", pct)}% • معدل ${String.format("%.2f", avg)}/20",
                             color = Color(0xFF526674), fontSize = 11.sp
@@ -323,7 +327,7 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
                             Text("${item.level} • ${item.section} • ${item.gender} • ${if (item.repeat) "معيد" else "غير معيد"}", fontSize = 11.sp, color = Color.Gray)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(String.format("%.2f/20", item.average), color = if (item.average >= 10) Teal else Color(0xFFB34D5A), fontWeight = FontWeight.ExtraBold)
+                            Text(if (item.hasAverage) String.format("%.2f/20", item.average) else "لا توجد علامة", color = if (item.hasAverage && item.average >= 10) Teal else Color(0xFFB34D5A), fontWeight = FontWeight.ExtraBold)
                             IconButton(onClick = { (records as? androidx.compose.runtime.snapshots.SnapshotStateList<StudentRecord>)?.remove(item) }, modifier = Modifier.size(32.dp)) {
                                 Icon(Icons.Default.DeleteOutline, "حذف السجل", tint = Color(0xFFB34D5A), modifier = Modifier.size(19.dp))
                             }
@@ -395,7 +399,8 @@ private fun loadRecords(context: Context): List<StudentRecord> {
                     section = item.optString("section"),
                     gender = item.optString("gender", "ذكر"),
                     repeat = item.optBoolean("repeat", false),
-                    average = item.optDouble("average", 0.0)
+                    average = item.optDouble("average", 0.0),
+                    hasAverage = item.optBoolean("hasAverage", true)
                 ))
             }
         }
@@ -413,6 +418,7 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
                 put("gender", student.gender)
                 put("repeat", student.repeat)
                 put("average", student.average)
+                put("hasAverage", student.hasAverage)
             })
         }
         context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE)
@@ -498,14 +504,20 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
         if (name.isBlank()) return@mapNotNull null
         val gender = normalizeImportHeader(value(genderCol))
         val repeat = normalizeImportHeader(value(repeatCol)) in listOf("true", "1", "نعم", "معيد", "oui", "yes")
-        val average = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 } ?: 0.0
+        val parsedAverage = value(averageCol).replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..20.0 }
+        val average = parsedAverage ?: 0.0
         StudentRecord(
             name,
             value(levelCol).ifBlank { "غير محدد" },
             value(sectionCol).ifBlank { "غير محدد" },
-            if (gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille") "أنثى" else "ذكر",
+            when {
+                gender.contains("انث") || gender == "f" || gender.contains("feminin") || gender == "female" || gender == "fille" -> "أنثى"
+                gender.contains("ذكر") || gender == "m" || gender.contains("masculin") || gender == "male" || gender == "garcon" -> "ذكر"
+                else -> "غير محدد"
+            },
             repeat,
-            average
+            average,
+            parsedAverage != null
         )
     }
 }
@@ -531,9 +543,9 @@ private fun parseCsvLine(line: String, delimiter: Char = ';'): List<String> {
 
 private fun recordsToCsv(records: List<StudentRecord>): String {
     fun q(value: String) = "\"" + value.replace("\"", "\"\"") + "\""
-    val rows = mutableListOf("\uFEFFالاسم;المستوى;الشعبة/القسم;الجنس;معيد;المعدل")
+    val rows = mutableListOf("\uFEFFالاسم;المستوى;الشعبة/القسم;الجنس;معيد;المعدل;العلامة متوفرة")
     records.forEach { s ->
-        rows.add(listOf(q(s.name), q(s.level), q(s.section), q(s.gender), s.repeat.toString(), s.average.toString()).joinToString(";"))
+        rows.add(listOf(q(s.name), q(s.level), q(s.section), q(s.gender), s.repeat.toString(), s.average.toString(), s.hasAverage.toString()).joinToString(";"))
     }
     return rows.joinToString("\r\n")
 }
