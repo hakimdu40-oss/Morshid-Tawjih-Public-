@@ -733,44 +733,108 @@ private fun saveTeacherMarks(context:Context,rows:List<TeacherMarkRecord>){
 }
 private fun importTeacherBookingDocuments(context:Context,uris:List<Uri>):List<TeacherMarkRecord>{
  val all=mutableListOf<TeacherMarkRecord>()
+ val failures=mutableListOf<String>()
  uris.forEachIndexed{idx,uri->
-  val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalArgumentException("تعذر فتح الملف")
-  val content=decodeImportText(bytes).removePrefix("\uFEFF")
-  if(content.trimStart().startsWith("<")) all.addAll(parseTeacherBookingHtml(content))
-  val folder=java.io.File(context.filesDir,"imports/teacher_booking");folder.mkdirs()
-  val name=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->if(c.moveToFirst())c.getString(0) else null}?:("booking-"+idx+".html")
-  java.io.File(folder,idx.toString()+"-"+name.replace(Regex("[^\\p{L}\\p{N}._-]"),"_")).writeBytes(bytes)
+  try{
+   val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalArgumentException("تعذر فتح الملف")
+   val content=decodeImportText(bytes).removePrefix("\uFEFF").trimStart()
+   val parsed=when{
+    content.startsWith("<")->parseTeacherBookingHtml(content)
+    bytes.size>2&&((bytes[0]==0x50.toByte()&&bytes[1]==0x4B.toByte())||(bytes[0]==0xD0.toByte()&&bytes[1]==0xCF.toByte()))->parseTeacherBookingExcel(bytes)
+    content.isNotBlank()->parseTeacherBookingCsv(content)
+    else->throw IllegalArgumentException("صيغة ملف فارغة أو غير معروفة")
+   }
+   all.addAll(parsed)
+   val folder=java.io.File(context.filesDir,"imports/teacher_booking").apply{mkdirs()}
+   val name=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->if(c.moveToFirst())c.getString(0) else null}?:("booking-"+idx)
+   java.io.File(folder,idx.toString()+"-"+name.replace(Regex("[^\\p{L}\\p{N}._-]"),"_")).writeBytes(bytes)
+  }catch(e:Exception){failures.add("ملف ${idx+1}: ${e.message?: "تعذر التحليل"}")}
  }
+ if(all.isEmpty())throw IllegalArgumentException(if(failures.isEmpty())"لم يُعثر على علامات قابلة للقراءة" else failures.joinToString("؛ "))
  val old=loadTeacherMarks(context);val keys=old.map{it.studentId+"|"+it.section+"|"+it.subject}.toMutableSet()
  val fresh=all.filter{keys.add(it.studentId+"|"+it.section+"|"+it.subject)}
- saveTeacherMarks(context,old+fresh);return fresh
+ saveTeacherMarks(context,old+fresh)
+ if(failures.isNotEmpty())throw IllegalArgumentException("تم تحليل ${fresh.size} سجلاً، وتعذر تحليل: "+failures.joinToString("؛ "))
+ return fresh
+}
+private fun teacherMetadata(text:String):Triple<String,String,String>{
+ val clean=text.replace(Regex("\\s+")," ")
+ val cls=Regex("(?:قسم|القسم|classe)\\s*[:：]?\\s*([^،,;]+)",RegexOption.IGNORE_CASE).find(clean)?.groupValues?.get(1)?.trim().orEmpty()
+ val subject=Regex("(?:لمادة|المادة|mati[eè]re)\\s*[:：]?\\s*([^،,;]+)",RegexOption.IGNORE_CASE).find(clean)?.groupValues?.get(1)?.trim().orEmpty().ifBlank{"غير محددة"}
+ val level=when{normalizeImportHeader(cls).contains("ثانيه")->"ثانية ثانوي";normalizeImportHeader(cls).contains("ثالثه")->"ثالثة ثانوي";normalizeImportHeader(cls).contains("اولى")->"أولى ثانوي";else->"غير محدد"}
+ return Triple(level,cls.ifBlank{"غير محدد"},subject)
+}
+private fun parseTeacherBookingRows(rows:List<List<String>>,metadata:String):List<TeacherMarkRecord>{
+ if(rows.size<2)return emptyList()
+ val headerIndex=rows.take(20).indexOfFirst{r->
+  val h=r.map(::normalizeImportHeader)
+  val name=h.any{it in listOf("اللقب","nom","lastname","اسم ولقب","الاسم واللقب","nomprenom","nomdeleve","fullname").map(::normalizeImportHeader)}||
+   (h.any{it in listOf("الاسم","prenom","firstname").map(::normalizeImportHeader)}&&h.any{it in listOf("اللقب","nom","lastname").map(::normalizeImportHeader)})
+  val mark=h.any{it.contains("معدل")||it.contains("moyenne")||it.contains("اختبار")||it.contains("examen")||it.contains("فرض")||it.contains("devoir")}
+  name&&mark
+ }
+ if(headerIndex<0)return emptyList()
+ val h=rows[headerIndex].map(::normalizeImportHeader)
+ fun col(vararg names:String):Int{val a=names.map(::normalizeImportHeader);val exact=h.indexOfFirst{it in a};return if(exact>=0)exact else h.indexOfFirst{x->a.any{it.length>=5&&x.contains(it)}}}
+ val id=col("رقم التعريف","رقم التسجيل","رقم التلميذ","matricule","identifiant","numero")
+ val full=col("الاسم واللقب","اللقب والاسم","اسم التلميذ","الاسم الكامل","nom prenom","nomprenom","nomdeleve","fullname")
+ val sn=col("اللقب","nom","lastname","surname");val fn=col("الاسم","prenom","firstname")
+ if(full<0&&sn<0&&fn<0)return emptyList()
+ val av=col("معدل المادة","معدل المادة /20","moyenne de la matiere","moyenne matière","moyenne")
+ val co=col("التقييم المستمر /20","التقييم المستمر","evaluation continue","note continue")
+ val pr=col("أعمال تطبيقية أو تعبير شفوي /20","أعمال تطبيقية","travaux pratiques","tp")
+ val hw=col("معدل الفروض /20","معدل الفروض","moyenne des devoirs","devoir")
+ val ex=col("الاختبار /20","الاختبار","examen","composition")
+ val es=col("التقديرات","التقدير","appreciation")
+ if(listOf(av,co,pr,hw,ex).all{it<0})return emptyList()
+ val (level,section,subject)=teacherMetadata(metadata)
+ return rows.drop(headerIndex+1).mapIndexedNotNull{index,row->
+  fun v(i:Int)=if(i in row.indices)row[i].trim() else ""
+  val name=if(full>=0)v(full) else listOf(v(sn),v(fn)).filter{it.isNotBlank()}.joinToString(" ")
+  if(name.isBlank())return@mapIndexedNotNull null
+  val identity=v(id).ifBlank{"${normalizeImportHeader(name)}#${index+1}"}
+  val marks=listOf(av,co,pr,hw,ex).filter{it>=0}.map{parseSchoolMark(v(it))}
+  if(marks.all{it==null}&&v(es).isBlank())return@mapIndexedNotNull null
+  TeacherMarkRecord(identity,name,level,section,subject,parseSchoolMark(v(co)),parseSchoolMark(v(pr)),parseSchoolMark(v(hw)),parseSchoolMark(v(ex)),parseSchoolMark(v(av)),v(es))
+ }
 }
 private fun parseTeacherBookingHtml(html:String):List<TeacherMarkRecord>{
  val doc=org.jsoup.Jsoup.parse(html);val out=mutableListOf<TeacherMarkRecord>()
  doc.select("table").forEach{table->
-  val rows=table.select("tr").map{tr->tr.select("th,td").map{it.text().trim()}}
-  if(rows.size<2)return@forEach
-  val h=rows.first().map(::normalizeImportHeader)
-  fun col(vararg n:String)=h.indexOfFirst{it in n.map(::normalizeImportHeader)}
-  val id=col("رقم التعريف","رقم التسجيل","matricule","identifiant");val sn=col("اللقب","nom","lastname");val fn=col("الاسم","prenom","firstname")
-  if(id<0||(sn<0&&fn<0))return@forEach
-  val av=col("معدل المادة","moyenne de la matiere","moyenne");val co=col("التقييم المستمر /20","التقييم المستمر","evaluation continue")
-  val pr=col("أعمال تطبيقية أو تعبير شفوي /20","أعمال تطبيقية","travaux pratiques");val hw=col("معدل الفروض /20","معدل الفروض","moyenne des devoirs")
-  val ex=col("الاختبار /20","الاختبار","examen");val es=col("التقديرات","التقدير","appreciation")
-  if(av<0&&co<0&&hw<0&&ex<0)return@forEach
-  val around=table.previousElementSibling()?.text().orEmpty()
-  val mt=Regex("وثيقة المراقبة لقسم\\s*:\\s*(.*?)(?:،|,)\\s*لمادة\\s*:\\s*(.*?)(?:،|,)\\s*الفصل",RegexOption.IGNORE_CASE).find(around)
-  val cls=mt?.groupValues?.get(1)?.trim().orEmpty();val subject=mt?.groupValues?.get(2)?.trim().orEmpty().ifBlank{"غير محددة"}
-  val level=when{cls.contains("ثانية")->"ثانية ثانوي";cls.contains("ثالثة")->"ثالثة ثانوي";cls.contains("أولى")||cls.contains("اولى")->"أولى ثانوي";else->"غير محدد"}
-  rows.drop(1).forEach rowLoop@{row->
-   fun v(i:Int)=if(i in row.indices)row[i] else ""
-   val sid=v(id);val name=listOf(v(sn),v(fn)).filter{it.isNotBlank()}.joinToString(" ")
-   if(sid.isBlank()||name.isBlank())return@rowLoop
-   out.add(TeacherMarkRecord(sid,name,level,cls,subject,parseSchoolMark(v(co)),parseSchoolMark(v(pr)),parseSchoolMark(v(hw)),parseSchoolMark(v(ex)),parseSchoolMark(v(av)),v(es)))
+  val rows=table.select("tr").map{tr->tr.select("th,td").map{it.text().trim()}}.filter{it.isNotEmpty()}
+  var node:org.jsoup.nodes.Element?=table
+  val context=buildString{repeat(5){if(node!=null){append(" ").append(node!!.text());node=node!!.parent()}}}
+  out.addAll(parseTeacherBookingRows(rows,context))
+ }
+ if(out.isEmpty())throw IllegalArgumentException("لم أتعرف على جدول حجز النقاط. تحقق من وجود أعمدة الاسم ومعدل المادة أو العلامات.")
+ out
+}
+private fun parseTeacherBookingExcel(bytes:ByteArray):List<TeacherMarkRecord>{
+ val out=mutableListOf<TeacherMarkRecord>()
+ org.apache.poi.ss.usermodel.WorkbookFactory.create(java.io.ByteArrayInputStream(bytes)).use{wb->
+  val fmt=org.apache.poi.ss.usermodel.DataFormatter(java.util.Locale("ar","DZ"));val eval=wb.creationHelper.createFormulaEvaluator()
+  for(si in 0 until wb.numberOfSheets){
+   val sh=wb.getSheetAt(si);val rows=mutableListOf<List<String>>()
+   if(sh.lastRowNum>=sh.firstRowNum)for(ri in sh.firstRowNum..sh.lastRowNum){
+    val row=sh.getRow(ri)
+    if(row==null){rows.add(emptyList());continue}
+    val last=row.lastCellNum.toInt().coerceAtLeast(0)
+    rows.add((0 until last).map{c->row.getCell(c)?.let{fmt.formatCellValue(it,eval).trim()}.orEmpty()})
+   }
+   out.addAll(parseTeacherBookingRows(rows,sh.sheetName+" "+rows.take(8).flatten().joinToString(" ")))
   }
  }
- if(out.isEmpty())throw IllegalArgumentException("لم يتم العثور على جداول حجز نقاط معروفة داخل الملف")
- return out
+ if(out.isEmpty())throw IllegalArgumentException("لم أعثر على جدول علامات داخل أوراق Excel")
+ out
+}
+private fun parseTeacherBookingCsv(raw:String):List<TeacherMarkRecord>{
+ val lines=raw.removePrefix("\uFEFF").lineSequence().filter{it.isNotBlank()}.toList()
+ if(lines.isEmpty())return emptyList()
+ val delim=listOf(';','\\t',',').maxByOrNull{d->lines.first().count{it==d}}?:';'
+ val rows=lines.map{parseCsvLine(it,delim)}
+ val parsed=parseTeacherBookingRows(rows,rows.take(8).flatten().joinToString(" "))
+ if(parsed.isEmpty())throw IllegalArgumentException("لم أتعرف على أعمدة ملف CSV")
+ return parsed
 }
 @Composable
 private fun TeacherMarksScreen(records:List<TeacherMarkRecord>,onBack:()->Unit){
