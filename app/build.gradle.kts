@@ -58,5 +58,6 @@ dependencies {
     implementation("com.github.SUPERCILEX.poi-android:proguard:3.17")
     compileOnly("org.apache.poi:poi-ooxml:3.17")
     implementation("org.jsoup:jsoup:1.18.3")
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
