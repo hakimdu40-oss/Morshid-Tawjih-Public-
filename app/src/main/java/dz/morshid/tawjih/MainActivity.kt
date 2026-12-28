@@ -47,7 +47,7 @@ class MainActivity : ComponentActivity() {
 }
 
 data class Module(val title: String, val subtitle: String, val icon: ImageVector, val color: Color)
-data class StudentRecord(val name: String, val level: String, val section: String, val gender: String, val repeat: Boolean, val average: Double, val hasAverage: Boolean = true)
+data class StudentRecord(val name: String, val level: String, val section: String, val gender: String, val repeat: Boolean, val average: Double, val hasAverage: Boolean = true, val birthDate: String = "")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,8 +68,8 @@ fun MorshidApp() {
                     isHtml -> parseStudentHtml(textContent)
                     else -> parseStudentCsv(decodeImportText(bytes))
                 }
-                val known = records.map { it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase() }.toMutableSet()
-                val fresh = imported.filter { known.add(it.name.trim().lowercase() + "|" + it.level.trim().lowercase() + "|" + it.section.trim().lowercase()) }
+                val known = records.map(::studentDuplicateKey).toMutableSet()
+                val fresh = imported.filter { known.add(studentDuplicateKey(it)) }
                 records.addAll(fresh)
                 Toast.makeText(context, "قراءة ${imported.size} • إضافة ${fresh.size} • مكرر ${imported.size - fresh.size}", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
@@ -125,7 +125,7 @@ fun MorshidApp() {
             val students = JSONArray()
             records.forEach { s -> students.put(JSONObject().apply {
                 put("name", s.name); put("level", s.level); put("section", s.section)
-                put("gender", s.gender); put("repeat", s.repeat); put("average", s.average); put("hasAverage", s.hasAverage)
+                put("gender", s.gender); put("repeat", s.repeat); put("average", s.average); put("hasAverage", s.hasAverage); put("birthDate", s.birthDate)
             }) }
             backup.put("students", students)
             val followUps = context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE).getString("follow_ups", "[]") ?: "[]"
@@ -144,7 +144,7 @@ fun MorshidApp() {
                     val item = students.getJSONObject(i)
                     add(StudentRecord(item.optString("name"), item.optString("level"), item.optString("section"),
                         item.optString("gender", "غير محدد"), item.optBoolean("repeat", false),
-                        item.optDouble("average", 0.0), item.optBoolean("hasAverage", false)))
+                        item.optDouble("average", 0.0), item.optBoolean("hasAverage", false), item.optString("birthDate", "")))
                 }
             }
             records.clear(); records.addAll(restored)
@@ -350,11 +350,8 @@ private fun AnalysisScreen(records: List<StudentRecord>, onBack: () -> Unit, onI
             if (name.isBlank() || section.isBlank() || mark == null || mark !in 0.0..20.0) {
                 error = "أدخل الاسم والقسم ومعدلاً صحيحاً بين 0 و20."
             } else {
-                val duplicate = records.any {
-                    it.name.trim().equals(name.trim(), ignoreCase = true) &&
-                    it.level.trim().equals(level.trim(), ignoreCase = true) &&
-                    it.section.trim().equals(section.trim(), ignoreCase = true)
-                }
+                val candidate = candidate
+                val duplicate = records.any { studentDuplicateKey(it) == studentDuplicateKey(candidate) }
                 if (duplicate) {
                     error = "هذا التلميذ مسجل مسبقاً في المستوى والقسم نفسيهما."
                 } else {
@@ -708,7 +705,8 @@ private fun loadRecords(context: Context): List<StudentRecord> {
                     gender = item.optString("gender", "ذكر"),
                     repeat = item.optBoolean("repeat", false),
                     average = item.optDouble("average", 0.0),
-                    hasAverage = item.optBoolean("hasAverage", true)
+                    hasAverage = item.optBoolean("hasAverage", true),
+                    birthDate = item.optString("birthDate", "")
                 ))
             }
         }
@@ -727,6 +725,7 @@ private fun saveRecords(context: Context, records: List<StudentRecord>) {
                 put("repeat", student.repeat)
                 put("average", student.average)
                 put("hasAverage", student.hasAverage)
+                put("birthDate", student.birthDate)
             })
         }
         context.getSharedPreferences("morshid_data", Context.MODE_PRIVATE)
@@ -811,6 +810,23 @@ private fun parseStudentExcel(bytes: ByteArray): List<StudentRecord> {
     return result
 }
 
+/* Distinguish students with the same name using their normalized birth date. */
+private fun normalizeBirthDate(value: String): String {
+    val raw = value.trim()
+    if (raw.isBlank()) return ""
+    val digits = raw.map { ch -> when (ch) { '٠' -> '0'; '١' -> '1'; '٢' -> '2'; '٣' -> '3'; '٤' -> '4'; '٥' -> '5'; '٦' -> '6'; '٧' -> '7'; '٨' -> '8'; '٩' -> '9'; else -> ch } }.joinToString("")
+    val parts = digits.split(Regex("[./\\-\\s]+")).filter { it.isNotBlank() }
+    if (parts.size != 3) return digits.lowercase()
+    val (day, month, year) = if (parts[0].length == 4) Triple(parts[2], parts[1], parts[0]) else Triple(parts[0], parts[1], parts[2])
+    return if (day.toIntOrNull() in 1..31 && month.toIntOrNull() in 1..12 && year.toIntOrNull() in 1900..2100) "%04d-%02d-%02d".format(year.toInt(), month.toInt(), day.toInt()) else digits.lowercase()
+}
+
+private fun studentDuplicateKey(student: StudentRecord): String {
+    val name = normalizeImportHeader(student.name)
+    val date = normalizeBirthDate(student.birthDate)
+    return if (date.isNotBlank()) name + "|DOB:" + date else name + "|NO-DOB|" + normalizeImportHeader(student.level) + "|" + normalizeImportHeader(student.section)
+}
+
 /* Arabic/French headers are normalized to tolerate accents, spacing and punctuation. */
 private fun normalizeImportHeader(value: String): String = java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"), "")
@@ -858,6 +874,7 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
     val genderCol = column("الجنس", "نوع الجنس", "sexe", "genre", "gender")
     val repeatCol = column("الإعادة", "حالة الإعادة", "معيد", "redoublant", "redoublement", "repeat")
     val averageCol = column("المعدل", "المعدل العام", "معدل الفصل", "معدل الثلاثي", "moyenne", "average")
+    val birthDateCol = column("تاريخ الميلاد", "تاريخ الازدياد", "تاريخ الولادة", "date de naissance", "date naissance", "datenaissance", "birthdate", "dateofbirth", "dob")
     return rows.drop(headerIndex + 1).mapNotNull { cells ->
         fun value(index: Int) = if (index in cells.indices) cells[index].trim() else ""
         val name = if (nameCol >= 0) value(nameCol) else listOf(value(surnameCol), value(firstNameCol)).filter { it.isNotBlank() }.joinToString(" ")
@@ -877,7 +894,8 @@ private fun parseStudentTable(rows: List<List<String>>, sourceName: String): Lis
             },
             repeat,
             average,
-            parsedAverage != null
+            parsedAverage != null,
+            value(birthDateCol).let(::normalizeBirthDate)
         )
     }
 }
