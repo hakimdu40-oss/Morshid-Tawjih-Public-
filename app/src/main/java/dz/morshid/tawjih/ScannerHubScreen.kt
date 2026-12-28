@@ -40,6 +40,16 @@ fun ScannerHubScreen(onBack: () -> Unit) {
     var confidence by remember { mutableIntStateOf(-1) }
     var busy by remember { mutableStateOf(false) }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    val textExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(extractedText) }
+                status = "تم حفظ النص المستخرج في ملف نصي."
+            } catch (e: Exception) {
+                status = "تعذر حفظ النص: ${e.message ?: "خطأ غير معروف"}"
+            }
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedUri = uri
@@ -103,8 +113,11 @@ fun ScannerHubScreen(onBack: () -> Unit) {
                 Column(Modifier.fillMaxSize().padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("النص المستخرج (قابل للتصحيح)", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OCR", extractedText)) }) {
+                        TextButton(onClick = { val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; clipboard.setPrimaryClip(android.content.ClipData.newPlainText("OCR", extractedText)); status = "تم نسخ النص إلى الحافظة." }) {
                             Icon(Icons.Default.ContentCopy, null); Text("نسخ")
+                        }
+                        TextButton(onClick = { textExport.launch("morshid-ocr-text.txt") }) {
+                            Icon(Icons.Default.SaveAlt, null); Text("حفظ")
                         }
                     }
                     OutlinedTextField(
