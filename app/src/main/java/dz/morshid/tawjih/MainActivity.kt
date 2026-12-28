@@ -48,13 +48,15 @@ class MainActivity : ComponentActivity() {
 
 data class Module(val title: String, val subtitle: String, val icon: ImageVector, val color: Color)
 data class StudentRecord(val name: String, val level: String, val section: String, val gender: String, val repeat: Boolean, val average: Double, val hasAverage: Boolean = true, val birthDate: String = "")
+data class TeacherMarkRecord(val studentId:String,val studentName:String,val level:String,val section:String,val subject:String,val continuous:Double?,val practical:Double?,val homework:Double?,val exam:Double?,val subjectAverage:Double?,val estimate:String)
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MorshidApp() {
     var selected by remember { mutableStateOf("الرئيسية") }
     val context = LocalContext.current
-    val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }
+    val records = remember { mutableStateListOf<StudentRecord>().apply { addAll(loadRecords(context)) } }\n    val teacherMarks = remember { mutableStateListOf<TeacherMarkRecord>().apply { addAll(loadTeacherMarks(context)) } }
     LaunchedEffect(records.toList()) { saveRecords(context, records) }
     val importCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -82,7 +84,7 @@ fun MorshidApp() {
         if (uris.isNotEmpty()) saveImportedDocuments(context, uris, "analysis_results", "وثيقة تحليل النتائج")
     }
     val teacherBookingLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) saveImportedDocuments(context, uris, "teacher_booking", "ملف حجز نقاط الأساتذة")
+        if (uris.isNotEmpty()) { try { val parsed = importTeacherBookingDocuments(context, uris); teacherMarks.addAll(parsed); Toast.makeText(context, "تم تحليل " + parsed.size + " سجل علامة من وثائق الأساتذة", Toast.LENGTH_LONG).show() } catch (e: Exception) { Toast.makeText(context, "تعذر تحليل وثائق الحجز: " + e.message, Toast.LENGTH_LONG).show() } }
     }
     val reportExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
         if (uri != null) try {
@@ -154,7 +156,7 @@ fun MorshidApp() {
         } catch (e: Exception) { Toast.makeText(context, "ملف النسخة غير صالح: ${e.message}", Toast.LENGTH_LONG).show() }
     }
     val modules = listOf(
-        Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),
+        Module("تحليل النتائج", "إحصاءات حسب المستوى والشعبة والجنس", Icons.Default.BarChart, Color(0xFF087E8B)),\n        Module("تحليل نقاط المواد", "متوسطات المواد والنجاح حسب القسم", Icons.Default.Assessment, Color(0xFF5B6DB1)),
         Module("استيراد الملفات", "Excel وملفات حجز النقاط", Icons.Default.FileUpload, Color(0xFF3568B8)),
         Module("المتابعة والتوجيه", "بطاقات متابعة التلاميذ", Icons.Default.AssignmentInd, Color(0xFF8A55A2)),
         Module("الإعلام المدرسي", "معلومات ومسارات التوجيه", Icons.Default.School, Color(0xFFB47724)),
@@ -180,7 +182,7 @@ fun MorshidApp() {
                 Spacer(Modifier.height(14.dp))
                 when {
                     selected == "حول التطبيق" -> AboutScreen()
-                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
+                    selected == "تحليل نقاط المواد" -> TeacherMarksScreen(teacherMarks, onBack = { selected = "الرئيسية" })\n                    selected == "تحليل النتائج" -> AnalysisScreen(records, onBack = { selected = "الرئيسية" }, onImport = { importCsvLauncher.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) }, onExport = { exportCsvLauncher.launch("morshid-students.csv") }, onBackupExport = { backupExportLauncher.launch("morshid-backup.json") }, onBackupImport = { backupImportLauncher.launch(arrayOf("application/json", "text/*")) })
                     selected == "المتابعة والتوجيه" -> FollowUpScreen(onBack = { selected = "الرئيسية" })
                     selected == "التقارير" -> ReportsScreen(records, onBack = { selected = "الرئيسية" }, onExport = { reportExportLauncher.launch("morshid-statistical-report.csv") })
                     selected == "الإعلام المدرسي" -> GuidanceInfoScreen(onBack = { selected = "الرئيسية" })
@@ -691,6 +693,77 @@ private fun saveImportedDocuments(context: Context, uris: List<Uri>, folderName:
     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 }
 
+
+
+private fun loadTeacherMarks(context: Context): List<TeacherMarkRecord> = try {
+ val a=JSONArray(context.getSharedPreferences("morshid_data",Context.MODE_PRIVATE).getString("teacher_marks","[]") ?: "[]")
+ buildList { for(i in 0 until a.length()){val o=a.getJSONObject(i);add(TeacherMarkRecord(o.optString("studentId"),o.optString("studentName"),o.optString("level"),o.optString("section"),o.optString("subject"),o.mark("continuous"),o.mark("practical"),o.mark("homework"),o.mark("exam"),o.mark("subjectAverage"),o.optString("estimate")))} }
+} catch(_:Exception){emptyList()}
+private fun JSONObject.mark(k:String):Double?=if(isNull(k)||!has(k)) null else optDouble(k).takeIf{it.isFinite()&&it in 0.0..20.0}
+private fun saveTeacherMarks(context:Context,rows:List<TeacherMarkRecord>){
+ val a=JSONArray(); rows.forEach{r->a.put(JSONObject().apply{put("studentId",r.studentId);put("studentName",r.studentName);put("level",r.level);put("section",r.section);put("subject",r.subject);put("continuous",r.continuous?:JSONObject.NULL);put("practical",r.practical?:JSONObject.NULL);put("homework",r.homework?:JSONObject.NULL);put("exam",r.exam?:JSONObject.NULL);put("subjectAverage",r.subjectAverage?:JSONObject.NULL);put("estimate",r.estimate)})}
+ context.getSharedPreferences("morshid_data",Context.MODE_PRIVATE).edit().putString("teacher_marks",a.toString()).apply()
+}
+private fun importTeacherBookingDocuments(context:Context,uris:List<Uri>):List<TeacherMarkRecord>{
+ val all=mutableListOf<TeacherMarkRecord>()
+ uris.forEachIndexed{idx,uri->
+  val bytes=context.contentResolver.openInputStream(uri)?.use{it.readBytes()}?:throw IllegalArgumentException("تعذر فتح الملف")
+  val content=decodeImportText(bytes).removePrefix("\uFEFF")
+  if(content.trimStart().startsWith("<")) all.addAll(parseTeacherBookingHtml(content))
+  val folder=java.io.File(context.filesDir,"imports/teacher_booking");folder.mkdirs()
+  val name=context.contentResolver.query(uri,arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use{c->if(c.moveToFirst())c.getString(0) else null}?:("booking-"+idx+".html")
+  java.io.File(folder,idx.toString()+"-"+name.replace(Regex("[^\\p{L}\\p{N}._-]"),"_")).writeBytes(bytes)
+ }
+ val old=loadTeacherMarks(context);val keys=old.map{it.studentId+"|"+it.section+"|"+it.subject}.toMutableSet()
+ val fresh=all.filter{keys.add(it.studentId+"|"+it.section+"|"+it.subject)}
+ saveTeacherMarks(context,old+fresh);return fresh
+}
+private fun parseTeacherBookingHtml(html:String):List<TeacherMarkRecord>{
+ val doc=org.jsoup.Jsoup.parse(html);val out=mutableListOf<TeacherMarkRecord>()
+ doc.select("table").forEach{table->
+  val rows=table.select("tr").map{tr->tr.select("th,td").map{it.text().trim()}}
+  if(rows.size<2)return@forEach
+  val h=rows.first().map(::normalizeImportHeader)
+  fun col(vararg n:String)=h.indexOfFirst{it in n.map(::normalizeImportHeader)}
+  val id=col("رقم التعريف","رقم التسجيل","matricule","identifiant");val sn=col("اللقب","nom","lastname");val fn=col("الاسم","prenom","firstname")
+  if(id<0||(sn<0&&fn<0))return@forEach
+  val av=col("معدل المادة","moyenne de la matiere","moyenne");val co=col("التقييم المستمر /20","التقييم المستمر","evaluation continue")
+  val pr=col("أعمال تطبيقية أو تعبير شفوي /20","أعمال تطبيقية","travaux pratiques");val hw=col("معدل الفروض /20","معدل الفروض","moyenne des devoirs")
+  val ex=col("الاختبار /20","الاختبار","examen");val es=col("التقديرات","التقدير","appreciation")
+  if(av<0&&co<0&&hw<0&&ex<0)return@forEach
+  val around=table.parent()?.text().orEmpty()
+  val mt=Regex("وثيقة المراقبة لقسم\\s*:\\s*(.*?)(?:،|,)\\s*لمادة\\s*:\\s*(.*?)(?:،|,)\\s*الفصل",RegexOption.IGNORE_CASE).find(around)
+  val cls=mt?.groupValues?.get(1)?.trim().orEmpty();val subject=mt?.groupValues?.get(2)?.trim().orEmpty().ifBlank{"غير محددة"}
+  val level=when{cls.contains("ثانية")->"ثانية ثانوي";cls.contains("ثالثة")->"ثالثة ثانوي";cls.contains("أولى")||cls.contains("اولى")->"أولى ثانوي";else->"غير محدد"}
+  rows.drop(1).forEach rowLoop@{row->
+   fun v(i:Int)=if(i in row.indices)row[i] else ""
+   val sid=v(id);val name=listOf(v(sn),v(fn)).filter{it.isNotBlank()}.joinToString(" ")
+   if(sid.isBlank()||name.isBlank())return@rowLoop
+   out.add(TeacherMarkRecord(sid,name,level,cls,subject,parseSchoolMark(v(co)),parseSchoolMark(v(pr)),parseSchoolMark(v(hw)),parseSchoolMark(v(ex)),parseSchoolMark(v(av)),v(es)))
+  }
+ }
+ if(out.isEmpty())throw IllegalArgumentException("لم يتم العثور على جداول حجز نقاط معروفة داخل الملف")
+ return out
+}
+@Composable
+private fun TeacherMarksScreen(records:List<TeacherMarkRecord>,onBack:()->Unit){
+ val grouped=records.groupBy{it.level+" • "+it.section+" • "+it.subject}.toSortedMap()
+ Column(Modifier.fillMaxSize(),verticalArrangement=Arrangement.spacedBy(9.dp)){
+  Row(verticalAlignment=Alignment.CenterVertically){Text("تحليل نقاط المواد",color=Navy,fontSize=20.sp,fontWeight=FontWeight.ExtraBold);Spacer(Modifier.weight(1f));TextButton(onClick=onBack){Text("رجوع")}}
+  Text("السجلات المستوردة: "+records.size+" • وثائق المواد: "+grouped.size,color=Teal,fontWeight=FontWeight.Bold)
+  if(records.isEmpty())Text("استورد ملفات حجز نقاط الأساتذة من مركز استيراد الملفات لعرض التحليل هنا.",color=Navy)
+  LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.weight(1f)){
+   items(grouped.toList()){(label,items)->
+    val marks=items.mapNotNull{it.subjectAverage};val pass=marks.count{it>=10.0}
+    Card(colors=CardDefaults.cardColors(containerColor=Color.White),shape=RoundedCornerShape(16.dp)){Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+     Text(label,color=Navy,fontWeight=FontWeight.ExtraBold);Text("عدد التلاميذ: "+items.size+" • علامات المادة: "+marks.size,color=Color.DarkGray,fontSize=12.sp)
+     Text(if(marks.isEmpty())"لا توجد معدلات مادة قابلة للحساب" else "متوسط المادة: "+String.format("%.2f",marks.average())+"/20 • 10 فما فوق: "+pass+" • أقل من 10: "+(marks.size-pass),color=Teal,fontWeight=FontWeight.Bold,fontSize=12.sp)
+    }}
+   }
+  }
+  Text("هذا تحليل لمعدل المادة في وثيقة الأستاذ، وليس معدلاً فصلياً شاملاً للتلميذ.",color=Color(0xFF8A5A20),fontSize=11.sp)
+ }
+}
 
 private fun loadRecords(context: Context): List<StudentRecord> {
     return try {
