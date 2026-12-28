@@ -32,13 +32,51 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Build debug APK
+      - name: Prepare persistent signing key
+        id: signing
+        env:
+          MORSHID_KEYSTORE_BASE64: ${{ secrets.MORSHID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$MORSHID_KEYSTORE_BASE64" ]; then
+            mkdir -p "$RUNNER_TEMP/morshid-signing"
+            echo "$MORSHID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/morshid-signing/morshid-release.jks"
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Persistent signing key is not configured; building a temporary debug APK."
+          fi
+
+      - name: Build signed release APK
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          MORSHID_KEYSTORE_FILE: ${{ runner.temp }}/morshid-signing/morshid-release.jks
+          MORSHID_KEYSTORE_PASSWORD: ${{ secrets.MORSHID_KEYSTORE_PASSWORD }}
+          MORSHID_KEY_ALIAS: morshid
+        run: gradle assembleRelease --stacktrace
+
+      - name: Verify signed release APK
+        if: steps.signing.outputs.ready == 'true'
+        run: test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Build temporary debug APK
+        if: steps.signing.outputs.ready != 'true'
         run: gradle assembleDebug --stacktrace
 
-      - name: Verify APK
+      - name: Verify debug APK
+        if: steps.signing.outputs.ready != 'true'
         run: test -s app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload installable APK
+      - name: Upload persistent signed APK
+        if: steps.signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: morshid-tawjih-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload temporary debug APK
+        if: steps.signing.outputs.ready != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: morshid-tawjih-debug-apk
