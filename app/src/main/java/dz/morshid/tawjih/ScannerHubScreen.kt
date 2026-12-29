@@ -163,30 +163,55 @@ private fun runLocalOcr(context: android.content.Context, uri: Uri): Pair<String
 
     val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
     val isPdf = mime.contains("pdf") || uri.lastPathSegment.orEmpty().lowercase().endsWith(".pdf")
-    val bitmaps = mutableListOf<Bitmap>()
     var pdfFile: File? = null
     var confidenceTotal = 0
     var pagesRead = 0
+    val output = StringBuilder()
     val engine = TessBaseAPI()
     try {
+        if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) {
+            throw IllegalStateException("تعذر تحميل بيانات العربية والفرنسية والإنجليزية. أعد تثبيت التطبيق.")
+        }
+        engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
+
+        fun recognize(bitmap: Bitmap, pageNumber: Int) {
+            try {
+                engine.setImage(bitmap)
+                val pageText = engine.getUTF8Text().orEmpty().trim()
+                confidenceTotal += engine.meanConfidence().coerceIn(0, 100)
+                pagesRead++
+                if (pageText.isNotBlank()) {
+                    if (output.isNotEmpty()) output.append("\n\n")
+                    if (isPdf) output.append("----- الصفحة $pageNumber -----\n")
+                    output.append(pageText)
+                }
+            } finally {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
+        }
+
         if (isPdf) {
-            pdfFile = File.createTempFile("morshid-ocr-", ".pdf", context.cacheDir)
+            val localPdf = File.createTempFile("morshid-ocr-", ".pdf", context.cacheDir)
+            pdfFile = localPdf
             context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(pdfFile!!).use { output -> input.copyTo(output) }
+                FileOutputStream(localPdf).use { fileOutput -> input.copyTo(fileOutput) }
             } ?: throw IllegalArgumentException("تعذر فتح ملف PDF")
-            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            ParcelFileDescriptor.open(localPdf, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 PdfRenderer(descriptor).use { renderer ->
                     if (renderer.pageCount == 0) throw IllegalArgumentException("ملف PDF لا يحتوي على صفحات")
                     val pageLimit = minOf(renderer.pageCount, 30)
                     for (index in 0 until pageLimit) {
                         renderer.openPage(index).use { page ->
-                            val scale = minOf(2.5f, 2200f / page.width.toFloat())
+                            val scale = minOf(2.0f, 1800f / page.width.toFloat())
                             val width = (page.width * scale).toInt().coerceAtLeast(1)
                             val height = (page.height * scale).toInt().coerceAtLeast(1)
                             val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                             page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            bitmaps.add(bitmap)
+                            recognize(bitmap, index + 1)
                         }
+                    }
+                    if (renderer.pageCount > pageLimit) {
+                        output.append("\n\n[تمت قراءة أول $pageLimit صفحة فقط من ملف PDF]")
                     }
                 }
             }
@@ -216,31 +241,11 @@ private fun runLocalOcr(context: android.content.Context, uri: Uri): Pair<String
                 Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
                     .also { if (it !== decoded) decoded.recycle() }
             }
-            bitmaps.add(upright)
+            recognize(upright, 1)
         }
-
-        if (bitmaps.isEmpty()) throw IllegalArgumentException("لم يتم العثور على صفحات قابلة للقراءة")
-        if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) {
-            throw IllegalStateException("تعذر تحميل بيانات العربية والفرنسية والإنجليزية. أعد تثبيت التطبيق.")
-        }
-        engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
-        val output = StringBuilder()
-        bitmaps.forEachIndexed { index, bitmap ->
-            engine.setImage(bitmap)
-            val pageText = engine.getUTF8Text().orEmpty().trim()
-            confidenceTotal += engine.meanConfidence().coerceIn(0, 100)
-            pagesRead++
-            if (pageText.isNotBlank()) {
-                if (output.isNotEmpty()) output.append("\n\n")
-                if (isPdf) output.append("----- الصفحة \${index + 1} -----\n")
-                output.append(pageText)
-            }
-        }
-        if (isPdf && pagesRead == 30) output.append("\n\n[تمت قراءة أول 30 صفحة فقط من ملف PDF]")
         return output.toString().trim() to if (pagesRead == 0) 0 else confidenceTotal / pagesRead
     } finally {
         engine.recycle()
-        bitmaps.forEach { if (!it.isRecycled) it.recycle() }
         pdfFile?.delete()
     }
 }
