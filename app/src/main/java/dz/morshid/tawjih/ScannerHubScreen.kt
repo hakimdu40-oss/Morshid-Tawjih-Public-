@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.graphics.pdf.PdfRenderer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -55,7 +57,7 @@ fun ScannerHubScreen(onBack: () -> Unit) {
             selectedUri = uri
             extractedText = ""
             confidence = -1
-            status = "تم اختيار الصورة. اضغط «استخراج النص»."
+            status = "تم اختيار الملف. اضغط «استخراج النص»."
         }
     }
 
@@ -75,10 +77,10 @@ fun ScannerHubScreen(onBack: () -> Unit) {
                     Text("التعرّف الضوئي على الحروف OCR", color = Color(0xFF103B55), fontWeight = FontWeight.ExtraBold)
                 }
                 Text("يقرأ الصور والمستندات المطبوعة. راجع النص المستخرج وصحّح الأسماء والأرقام قبل نسخه أو اعتماده.", color = Color(0xFF526674), fontSize = 12.sp, lineHeight = 18.sp)
-                OutlinedButton(onClick = { picker.launch(arrayOf("image/*")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
+                OutlinedButton(onClick = { picker.launch(arrayOf("image/*", "application/pdf")) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                     Icon(Icons.Default.AddPhotoAlternate, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (selectedUri == null) "اختيار صورة من الهاتف" else "تغيير الصورة")
+                    Text(if (selectedUri == null) "اختيار صورة أو ملف PDF من الهاتف" else "تغيير الملف")
                 }
                 Button(
                     onClick = {
@@ -158,36 +160,87 @@ private fun runLocalOcr(context: android.content.Context, uri: Uri): Pair<String
             }
         }
     }
-    val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
-        val bytes = input.readBytes()
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        var sample = 1
-        while (options.outWidth / sample > 2600 || options.outHeight / sample > 3600) sample *= 2
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: throw IllegalArgumentException("صيغة الصورة غير مدعومة")
-        val orientation = try { ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
-        val degrees = when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-        if (degrees == 0f) decoded else {
-            val matrix = Matrix().apply { postRotate(degrees) }
-            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true).also { if (it !== decoded) decoded.recycle() }
-        }
-    } ?: throw IllegalArgumentException("تعذر فتح الصورة")
+
+    val mime = context.contentResolver.getType(uri).orEmpty().lowercase()
+    val isPdf = mime.contains("pdf") || uri.lastPathSegment.orEmpty().lowercase().endsWith(".pdf")
+    val bitmaps = mutableListOf<Bitmap>()
+    var pdfFile: File? = null
+    var confidenceTotal = 0
+    var pagesRead = 0
     val engine = TessBaseAPI()
     try {
-        if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) throw IllegalStateException("تعذر تحميل بيانات اللغات. أعد تثبيت التطبيق أو تحقق من ملفات اللغة.")
+        if (isPdf) {
+            pdfFile = File.createTempFile("morshid-ocr-", ".pdf", context.cacheDir)
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(pdfFile!!).use { output -> input.copyTo(output) }
+            } ?: throw IllegalArgumentException("تعذر فتح ملف PDF")
+            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    if (renderer.pageCount == 0) throw IllegalArgumentException("ملف PDF لا يحتوي على صفحات")
+                    val pageLimit = minOf(renderer.pageCount, 30)
+                    for (index in 0 until pageLimit) {
+                        renderer.openPage(index).use { page ->
+                            val scale = minOf(2.5f, 2200f / page.width.toFloat())
+                            val width = (page.width * scale).toInt().coerceAtLeast(1)
+                            val height = (page.height * scale).toInt().coerceAtLeast(1)
+                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            bitmaps.add(bitmap)
+                        }
+                    }
+                }
+            }
+        } else {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: throw IllegalArgumentException("تعذر فتح الصورة")
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            var sample = 1
+            while (options.outWidth / sample > 2600 || options.outHeight / sample > 3600) sample *= 2
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IllegalArgumentException("صيغة الصورة غير مدعومة")
+            val orientation = try {
+                ExifInterface(bytes.inputStream()).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL
+                )
+            } catch (_: Exception) { ExifInterface.ORIENTATION_NORMAL }
+            val degrees = when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            val upright = if (degrees == 0f) decoded else {
+                val matrix = Matrix().apply { postRotate(degrees) }
+                Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+                    .also { if (it !== decoded) decoded.recycle() }
+            }
+            bitmaps.add(upright)
+        }
+
+        if (bitmaps.isEmpty()) throw IllegalArgumentException("لم يتم العثور على صفحات قابلة للقراءة")
+        if (!engine.init(dataRoot.absolutePath, "ara+fra+eng")) {
+            throw IllegalStateException("تعذر تحميل بيانات العربية والفرنسية والإنجليزية. أعد تثبيت التطبيق.")
+        }
         engine.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO)
-        engine.setImage(bitmap)
-        val text = engine.getUTF8Text() ?: ""
-        val score = engine.meanConfidence().coerceIn(0, 100)
-        return text.trim() to score
+        val output = StringBuilder()
+        bitmaps.forEachIndexed { index, bitmap ->
+            engine.setImage(bitmap)
+            val pageText = engine.getUTF8Text().orEmpty().trim()
+            confidenceTotal += engine.meanConfidence().coerceIn(0, 100)
+            pagesRead++
+            if (pageText.isNotBlank()) {
+                if (output.isNotEmpty()) output.append("\n\n")
+                if (isPdf) output.append("----- الصفحة \${index + 1} -----\n")
+                output.append(pageText)
+            }
+        }
+        if (isPdf && pagesRead == 30) output.append("\n\n[تمت قراءة أول 30 صفحة فقط من ملف PDF]")
+        return output.toString().trim() to if (pagesRead == 0) 0 else confidenceTotal / pagesRead
     } finally {
         engine.recycle()
-        bitmap.recycle()
+        bitmaps.forEach { if (!it.isRecycled) it.recycle() }
+        pdfFile?.delete()
     }
 }
